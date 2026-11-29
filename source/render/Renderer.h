@@ -82,6 +82,16 @@ public:
 	bool Render( const Frame& frame, const Look& look, GLuint hostFBO, const GLint viewport[ 4 ], GLuint clip,
 	             float maxU, float maxV );
 
+	/// Draw the last frame again, as it was: the display pass alone, from the
+	/// light buffers as the last Render left them. No persistence decay, no
+	/// deposit, so the light history does not move. For a host that draws one
+	/// instant several times (preview, output, thumbnails). `frame` and `look`
+	/// are the ones last rendered (the shapes and the display's settings come
+	/// from them); `clip` is this draw's. At another raster than the light
+	/// buffers', the frame is rendered afresh there, without its trail.
+	bool Redisplay( const Frame& frame, const Look& look, GLuint hostFBO, const GLint viewport[ 4 ], GLuint clip,
+	                float maxU, float maxV );
+
 	/// Over: threshold the clip onto a `w` x `h` mask and hand back the one
 	/// rendered LAST frame (a frame late, so nothing waits on the GPU). Returns
 	/// false while there is nothing to hand back yet.
@@ -116,6 +126,10 @@ public:
 
 private:
 	bool Ensure( int w, int h );
+	/// Pass 4: the light buffer through the film, over the background or the
+	/// clip, with the apparatus, into the host's framebuffer.
+	void Display( const Frame& frame, const Look& look, GLuint hostFBO, const GLint viewport[ 4 ], GLuint clip, float maxU,
+	              float maxV );
 
 	ffglex::FFGLShader segmentShader, decayShader, downShader, blurShader, lightShader, displayShader, groundShader;
 	ffglex::FFGLScreenQuad quad;

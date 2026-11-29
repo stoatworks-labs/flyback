@@ -136,6 +136,8 @@ public:
 
 private:
 	void UpdateClock();
+	/// Whether this draw is the host drawing the last instant again (below).
+	bool IsRepeat();
 	void Declare();
 	/// The Pitch Source menu from the pitch input's slots (after it lists).
 	void RefreshPitchMenu();
@@ -157,6 +159,7 @@ private:
 		Settings settings;
 		std::vector< uint8_t > clip;///< a copy: the render thread refills its own next frame
 		bool fire     = false;
+		bool rebase   = false;///< the clock changed under the engine: re-anchor, replay nothing
 		double now    = 0.0;
 		double period = 1.0 / 60.0;
 		Renderer::Look look;
@@ -179,6 +182,8 @@ private:
 	Frame shown;
 	Renderer::Look shownLook;
 	bool haveShown = false;
+	/// The very first frame's: nothing computed yet, the apparatus unlit.
+	const Frame emptyFrame;
 	std::atomic< double > lastEngineMillis { 0.0 };
 
 	const bool overInput;
@@ -216,6 +221,23 @@ private:
 	double now          = 0.0;
 	double lastNow      = -1.0;
 	bool settledJump    = false;
+
+	// Repeats. Resolume draws each instant two or more times -- the preview,
+	// the output, thumbnails -- with SetTime repeating the same time. Each
+	// draw used to step the engine and decay the persistence as if a frame
+	// had passed (the period fell back to 1/60 s on a zero step): the coil
+	// lost its bangs on every draw after the first, the globe re-struck, the
+	// trail faded three times as fast, the audio follower released early, and
+	// preview and output disagreed (`hvtest --repeats`, `--repeat N`). A draw
+	// whose host time moved by less than kRepeatSeconds (and not backwards)
+	// draws the last picture again and changes nothing -- not the engine, not
+	// the light history, not the clock or its vote. More than kMaxRepeats in a
+	// row is a stopped clock, and the next call counts as a frame.
+	static constexpr double kRepeatSeconds = 0.0005;
+	static constexpr int kMaxRepeats       = 8;
+	int repeatRun              = 0;
+	const Frame* lastDrawn     = nullptr;///< the frame the last counted draw showed: emptyFrame, shown or frame
+	Renderer::Look lastLook;             ///< and the look it was shown with
 
 	std::string display;
 };

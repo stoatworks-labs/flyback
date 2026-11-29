@@ -229,6 +229,15 @@ public:
 	/// Forget every discharge and re-anchor the clock (a clip trigger).
 	void Restart();
 
+	/// Re-anchor the clock at the next Advance without replaying the gap,
+	/// keeping the discharges: what a jump does, for a change of clock the
+	/// engine cannot see in the times alone. The plugin's switch from its wall
+	/// clock to the host's, once the host's unit is voted on, is one: the two
+	/// clocks' times are unrelated, and a step from one to the other inside
+	/// half a second was replayed as that many bangs in one frame
+	/// (`hvtest --clock`).
+	void Rebase();
+
 	//-------------------------------------------------------------------
 	// For the harness.
 	//-------------------------------------------------------------------

@@ -257,6 +257,7 @@ run_check() {
 	rm -f "$log"
 }
 for check in laplace dimension ladder tesla vdg kirchhoff light exposure determinism over onset defaults names state \
+             repeats clock construct alpha \
              sing sing-clock sing-memory device sing-picture off lamp resize-sing; do
 	run_check "--$check"
 done
@@ -264,7 +265,7 @@ done
 step "Pixel checks at 320x180 (CI's raster)"
 # Every check that touches a pixel or the GPU, again at 320x180, with its
 # negative controls there too. The physics checks have no raster to change.
-for check in light exposure determinism over onset state sing-picture off lamp resize-sing; do
+for check in light exposure determinism over onset state repeats clock alpha sing-picture off lamp resize-sing; do
 	run_check "--$check" --size 320x180
 done
 
@@ -294,6 +295,33 @@ for size in "" "320x180"; do
 	pass "every wrong model is caught${size:+ at $size}"
 done
 set --
+
+step "Repeated draws (a host's preview, output and thumbnails)"
+# Resolume draws each instant two or more times, SetTime repeating the same
+# time. Every machine's film, the effect piped over a moving clip, and the
+# coil singing, each drawn once and drawn three times an instant
+# (`--repeat 3`), must be the same bytes. Before the guard, the second and
+# third draws stepped the engine and decayed the light again (`--repeats`).
+rep_once="$( mktemp )"; rep_thrice="$( mktemp )"; rep_clip="$( mktemp )"
+same_film() {
+	local what="$1"; shift
+	"$BUILD/hvtest" "$@" >"$rep_once" 2>/dev/null || fail "$what: the film drawn once did not run"
+	"$BUILD/hvtest" "$@" --repeat 3 >"$rep_thrice" 2>/dev/null || fail "$what: the film drawn three times did not run"
+	[[ -s "$rep_once" ]] || fail "$what: no frames"
+	cmp -s "$rep_once" "$rep_thrice" || fail "$what: drawn three times an instant, the film is not the film drawn once"
+}
+for machine in 0 1 2 3 4; do
+	same_film "machine $machine" --film 120 --size 160x90 --machine "$machine"
+done
+"$BUILD/hvtest" --film 60 --size 160x90 --machine 3 >"$rep_clip" 2>/dev/null || fail "the clip for the effect's film"
+for machine in 1 2; do
+	"$BUILD/hvtest" --pipe --effect --size 160x90 --machine "$machine" <"$rep_clip" >"$rep_once" 2>/dev/null || fail "the effect piped once"
+	"$BUILD/hvtest" --pipe --effect --size 160x90 --machine "$machine" --repeat 3 <"$rep_clip" >"$rep_thrice" 2>/dev/null || fail "the effect piped three times"
+	cmp -s "$rep_once" "$rep_thrice" || fail "the effect (machine $machine): drawn three times an instant, not the film drawn once"
+done
+same_film "the coil singing" --film 120 --size 160x90 --tone 220 --set "Machine=1" --set "Pitch Source=System default"
+rm -f "$rep_once" "$rep_thrice" "$rep_clip"
+pass "drawn once or three times an instant, the same bytes: five machines' films, the effect over a moving clip (two machines), the coil singing"
 
 step "Offline (what CI runs without a GL context)"
 # CI's own selector, run here too so it cannot rot: every check the one table
@@ -401,5 +429,27 @@ step "Cost"
 # defaults, the singing mode off; then the Tesla singing a 220 Hz tone.
 "$BUILD/hvtest" --bench --sizes 720,1080
 "$BUILD/hvtest" --bench --sizes 720,1080 --machine 1 --tone 220 --set "Pitch Source=System default"
+
+#---------------------------------------------------------------------------
+step "Arena presets"
+#---------------------------------------------------------------------------
+# Resolume's own preset menu. presets/arena.json is generated from
+# source/Presets.h by tools/arena_presets_table.py (plus
+# presets/arena-extra.json), and the XML CMake compiles in is built from it by
+# the fleet kit in stoatworks-backend/resolume-presets. The kit lives outside
+# this repo, so a machine without the backend checkout skips that half.
+if python3 tools/arena_presets_table.py --check >/dev/null; then
+	pass "presets/arena.json agrees with source/Presets.h"
+else
+	fail "presets/arena.json is stale: run tools/arena_presets_table.py"
+fi
+KIT="${ARENA_PRESETS_KIT:-$HOME/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py}"
+if [[ ! -f "$KIT" ]]; then
+	printf '   skipped: no kit at %s -- presets/arena/**.xml is UNCHECKED\n' "$KIT"
+elif python3 "$KIT" build . --check >/dev/null 2>&1; then
+	pass "presets/arena/**.xml agrees with presets/arena.json"
+else
+	fail "presets/arena/**.xml is stale: run $KIT build ."
+fi
 
 printf '\n\033[32mall green: %d steps passed\033[0m\n' "$PASSED"

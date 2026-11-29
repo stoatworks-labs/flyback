@@ -1,0 +1,998 @@
+{
+  "SW Flyback": {
+    "uid": "HV01",
+    "kind": "source",
+    "harvested_from": "Arena 7.29.0",
+    "params": [
+      {
+        "name": "Preset",
+        "type": "choice",
+        "options": [
+          "Custom",
+          "Tesla Coil",
+          "Jacob's Ladder",
+          "Van de Graaff",
+          "Plasma Globe",
+          "Lichtenberg"
+        ],
+        "default": "Custom",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Machine",
+        "type": "choice",
+        "options": [
+          "Jacob's Ladder",
+          "Tesla Coil",
+          "Van de Graaff",
+          "Plasma Globe",
+          "Lichtenberg"
+        ],
+        "default": "Tesla Coil",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0
+        ],
+        "default_value": 1.0
+      },
+      {
+        "name": "Seed",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "name": "Supply",
+        "type": "choice",
+        "options": [
+          "ZVS",
+          "NST",
+          "Flyback"
+        ],
+        "default": "NST",
+        "values": [
+          0.0,
+          1.0,
+          2.0
+        ],
+        "default_value": 1.0
+      },
+      {
+        "name": "Voltage",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Source Impedance",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Branching",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Detail",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Channel Memory",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Reach",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Rod Spread",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.375
+      },
+      {
+        "name": "Rod Length",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.428600013256073
+      },
+      {
+        "name": "Rise Speed",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5942999720573425
+      },
+      {
+        "name": "Wind",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "BPS",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6078000068664551
+      },
+      {
+        "name": "Topload Size",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.31029999256134033
+      },
+      {
+        "name": "Target",
+        "type": "choice",
+        "options": [
+          "None",
+          "Floor",
+          "Point"
+        ],
+        "default": "Floor",
+        "values": [
+          0.0,
+          1.0,
+          2.0
+        ],
+        "default_value": 1.0
+      },
+      {
+        "name": "Target X",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.7799999713897705
+      },
+      {
+        "name": "Target Y",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.23999999463558197
+      },
+      {
+        "name": "Belt Current",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5885999798774719
+      },
+      {
+        "name": "Sphere Size",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.4000000059604645
+      },
+      {
+        "name": "Gap",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.7685999870300293
+      },
+      {
+        "name": "Sphere Finish",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 1.0
+      },
+      {
+        "name": "Globe Size",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.75
+      },
+      {
+        "name": "Finger",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "Finger X",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.7200000286102295
+      },
+      {
+        "name": "Finger Y",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6600000262260437
+      },
+      {
+        "name": "Origin",
+        "type": "choice",
+        "options": [
+          "Point",
+          "Edge"
+        ],
+        "default": "Point",
+        "values": [
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Audio",
+        "type": "choice",
+        "options": [
+          "Local",
+          "Composition",
+          "External"
+        ],
+        "default": "Composition",
+        "values": [
+          2.0,
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Audio Fires",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "name": "Audio Drive",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "name": "Efficiency",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Glow",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.44999998807907104
+      },
+      {
+        "name": "Gas",
+        "type": "choice",
+        "options": [
+          "Air",
+          "Neon",
+          "Argon",
+          "Neon-Xenon"
+        ],
+        "default": "Air",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Shutter",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 1.0
+      },
+      {
+        "name": "Persistence",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.30000001192092896
+      },
+      {
+        "name": "Show Apparatus",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "Background",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.009999999776482582
+      },
+      {
+        "name": "Background Green",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.012000000104308128
+      },
+      {
+        "name": "Background Blue",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.02199999988079071
+      },
+      {
+        "name": "Detect On",
+        "type": "choice",
+        "options": [
+          "Luma",
+          "Alpha",
+          "Edges"
+        ],
+        "default": "Luma",
+        "values": [
+          0.0,
+          1.0,
+          2.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Ground Threshold",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6000000238418579
+      },
+      {
+        "name": "Illumination",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.3499999940395355
+      },
+      {
+        "name": "Mix",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 1.0
+      },
+      {
+        "name": "Position X",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Position Y",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Scale",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Rotation",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Pitch Source",
+        "type": "choice",
+        "options": [
+          "Off (BPS)",
+          "System default",
+          "(none)",
+          "(none)",
+          "(none)",
+          "(none)",
+          "(none)",
+          "(none)",
+          "(none)",
+          "(none)",
+          "(none)",
+          "(none)",
+          "(none)",
+          "(none)",
+          "(none)",
+          "(none)"
+        ],
+        "default": "Off (BPS)",
+        "values": [
+          0.0,
+          592109.0,
+          -1.0,
+          -1.0,
+          -1.0,
+          -1.0,
+          -1.0,
+          -1.0,
+          -1.0,
+          -1.0,
+          -1.0,
+          -1.0,
+          -1.0,
+          -1.0,
+          -1.0,
+          -1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Octave",
+        "type": "choice",
+        "options": [
+          "-4",
+          "-3",
+          "-2",
+          "-1",
+          "0",
+          "+1",
+          "+2"
+        ],
+        "default": "0",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0,
+          6.0
+        ],
+        "default_value": 4.0
+      },
+      {
+        "name": "Gate",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      }
+    ]
+  },
+  "SW Flyback Over": {
+    "uid": "HV02",
+    "kind": "effect",
+    "harvested_from": "Arena 7.29.0",
+    "params": [
+      {
+        "name": "Opacity",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 1.0,
+        "drywet": true
+      },
+      {
+        "name": "Preset",
+        "type": "choice",
+        "options": [
+          "Custom",
+          "Tesla Coil",
+          "Jacob's Ladder",
+          "Van de Graaff",
+          "Plasma Globe",
+          "Lichtenberg"
+        ],
+        "default": "Custom",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Machine",
+        "type": "choice",
+        "options": [
+          "Jacob's Ladder",
+          "Tesla Coil",
+          "Van de Graaff",
+          "Plasma Globe",
+          "Lichtenberg"
+        ],
+        "default": "Tesla Coil",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0
+        ],
+        "default_value": 1.0
+      },
+      {
+        "name": "Seed",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "name": "Supply",
+        "type": "choice",
+        "options": [
+          "ZVS",
+          "NST",
+          "Flyback"
+        ],
+        "default": "NST",
+        "values": [
+          0.0,
+          1.0,
+          2.0
+        ],
+        "default_value": 1.0
+      },
+      {
+        "name": "Voltage",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Source Impedance",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Branching",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Detail",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Channel Memory",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Reach",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Rod Spread",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.375
+      },
+      {
+        "name": "Rod Length",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.428600013256073
+      },
+      {
+        "name": "Rise Speed",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5942999720573425
+      },
+      {
+        "name": "Wind",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "BPS",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6078000068664551
+      },
+      {
+        "name": "Topload Size",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.31029999256134033
+      },
+      {
+        "name": "Target",
+        "type": "choice",
+        "options": [
+          "None",
+          "Floor",
+          "Point"
+        ],
+        "default": "Floor",
+        "values": [
+          0.0,
+          1.0,
+          2.0
+        ],
+        "default_value": 1.0
+      },
+      {
+        "name": "Target X",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.7799999713897705
+      },
+      {
+        "name": "Target Y",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.23999999463558197
+      },
+      {
+        "name": "Belt Current",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5885999798774719
+      },
+      {
+        "name": "Sphere Size",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.4000000059604645
+      },
+      {
+        "name": "Gap",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.7685999870300293
+      },
+      {
+        "name": "Sphere Finish",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 1.0
+      },
+      {
+        "name": "Globe Size",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.75
+      },
+      {
+        "name": "Finger",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "Finger X",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.7200000286102295
+      },
+      {
+        "name": "Finger Y",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6600000262260437
+      },
+      {
+        "name": "Origin",
+        "type": "choice",
+        "options": [
+          "Point",
+          "Edge"
+        ],
+        "default": "Point",
+        "values": [
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Audio",
+        "type": "choice",
+        "options": [
+          "Local",
+          "Composition",
+          "External"
+        ],
+        "default": "Composition",
+        "values": [
+          2.0,
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Audio Fires",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "name": "Audio Drive",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "name": "Efficiency",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Glow",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.44999998807907104
+      },
+      {
+        "name": "Gas",
+        "type": "choice",
+        "options": [
+          "Air",
+          "Neon",
+          "Argon",
+          "Neon-Xenon"
+        ],
+        "default": "Air",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Shutter",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 1.0
+      },
+      {
+        "name": "Persistence",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.30000001192092896
+      },
+      {
+        "name": "Show Apparatus",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "Background",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.009999999776482582
+      },
+      {
+        "name": "Background Green",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.012000000104308128
+      },
+      {
+        "name": "Background Blue",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.02199999988079071
+      },
+      {
+        "name": "Detect On",
+        "type": "choice",
+        "options": [
+          "Luma",
+          "Alpha",
+          "Edges"
+        ],
+        "default": "Luma",
+        "values": [
+          0.0,
+          1.0,
+          2.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Ground Threshold",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6000000238418579
+      },
+      {
+        "name": "Illumination",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.3499999940395355
+      },
+      {
+        "name": "Mix",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 1.0
+      },
+      {
+        "name": "Position X",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Position Y",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Scale",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Rotation",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Pitch Source",
+        "type": "choice",
+        "options": [
+          "Off (BPS)",
+          "System default",
+          "(none)",
+          "(none)",
+          "(none)",
+          "(none)",
+          "(none)",
+          "(none)",
+          "(none)",
+          "(none)",
+          "(none)",
+          "(none)",
+          "(none)",
+          "(none)",
+          "(none)",
+          "(none)"
+        ],
+        "default": "Off (BPS)",
+        "values": [
+          0.0,
+          592109.0,
+          -1.0,
+          -1.0,
+          -1.0,
+          -1.0,
+          -1.0,
+          -1.0,
+          -1.0,
+          -1.0,
+          -1.0,
+          -1.0,
+          -1.0,
+          -1.0,
+          -1.0,
+          -1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Octave",
+        "type": "choice",
+        "options": [
+          "-4",
+          "-3",
+          "-2",
+          "-1",
+          "0",
+          "+1",
+          "+2"
+        ],
+        "default": "0",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0,
+          6.0
+        ],
+        "default_value": 4.0
+      },
+      {
+        "name": "Gate",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      }
+    ]
+  }
+}

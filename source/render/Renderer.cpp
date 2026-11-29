@@ -363,6 +363,25 @@ bool Renderer::Render( const Frame& frame, const Look& look, GLuint hostFBO, con
 	//-----------------------------------------------------------------------
 	// 4. The picture, into the host's framebuffer.
 	//-----------------------------------------------------------------------
+	Display( frame, look, hostFBO, viewport, clip, maxU, maxV );
+
+	glUseProgram( 0 );
+	// By hand: the scoped bindings clear rather than restore, and three
+	// interleaved units do not unwind (millpond's trap).
+	ReleaseUnits( 9 );
+	glBindBuffer( GL_ARRAY_BUFFER, 0 );
+	return true;
+}
+
+void Renderer::Display( const Frame& frame, const Look& look, GLuint hostFBO, const GLint viewport[ 4 ], GLuint clip, float maxU,
+                        float maxV )
+{
+	const int w = std::max( 1, static_cast< int >( viewport[ 2 ] ) );
+	const int h = std::max( 1, static_cast< int >( viewport[ 3 ] ) );
+	const double k  = h * look.scale / look.sceneHeight;
+	const double c  = std::cos( look.rotation ), sn = std::sin( look.rotation );
+	const double ox = h * look.posX + 0.5 * w;
+	const double oy = h * look.posY + 0.5 * h;
 	glBindFramebuffer( GL_FRAMEBUFFER, hostFBO );
 	glViewport( viewport[ 0 ], viewport[ 1 ], viewport[ 2 ], viewport[ 3 ] );
 	glUseProgram( displayShader.GetGLID() );
@@ -415,12 +434,26 @@ bool Renderer::Render( const Frame& frame, const Look& look, GLuint hostFBO, con
 		Uniform4fv( displayShader, "ShapeB", 16, b );
 		quad.Draw();
 	}
+}
 
+bool Renderer::Redisplay( const Frame& frame, const Look& look, GLuint hostFBO, const GLint viewport[ 4 ], GLuint clip, float maxU,
+                          float maxV )
+{
+	const int w = std::max( 1, static_cast< int >( viewport[ 2 ] ) );
+	const int h = std::max( 1, static_cast< int >( viewport[ 3 ] ) );
+	if( w != width || h != height || levels <= 0 || !displayShader.IsReady() )
+	{
+		// Another raster than the light buffers': the frame again from its
+		// segments at this one, without its trail.
+		Look fresh         = look;
+		fresh.clearHistory = true;
+		return Render( frame, fresh, hostFBO, viewport, clip, maxU, maxV );
+	}
+	ScopedGLState state;
+	glDisable( GL_BLEND );
+	Display( frame, look, hostFBO, viewport, clip, maxU, maxV );
 	glUseProgram( 0 );
-	// By hand: the scoped bindings clear rather than restore, and three
-	// interleaved units do not unwind (millpond's trap).
-	ReleaseUnits( 9 );
-	glBindBuffer( GL_ARRAY_BUFFER, 0 );
+	ReleaseUnits( 3 );
 	return true;
 }
 

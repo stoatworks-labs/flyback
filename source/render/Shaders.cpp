@@ -340,6 +340,13 @@ void main()
 
 	vec3 base = HasClip > 0.5 ? clip * ( 1.0 + Illumination * luminance( ambient ) ) : toLinear( Background );
 
+	//The clip comes premultiplied: a transparent pixel is black with nothing
+	//in front of it, and mixing a shape in by its coverage is premultiplied
+	//"over". So the apparatus is solid over a keyed clip, its coverage added
+	//to the alpha the same way; without it a coil standing over transparency
+	//kept alpha 0 and was drawn as light, its dark paint adding nothing.
+	float solid = 0.0;
+
 	//The apparatus, lit by the discharge. Each shape is shaded as the solid it
 	//stands for -- a sphere or a rod round, a coil as a cylinder -- by two
 	//lights: a dim room light from the upper left, and the discharge itself,
@@ -438,14 +445,21 @@ void main()
 			float spec    = pow( max( dot( n, hv ), 0.0 ), 48.0 );
 			vec3 lit      = albedo * ( room + fromArc ) + shine * ( 0.06 * spec + 0.9 * spec * fromArc );
 			base          = mix( base, lit, cover );
+			solid         = solid + cover * ( 1.0 - solid );
 		}
 	}
 
-	//Light adds to whatever it falls in front of: the screen of the two.
+	//Light adds to whatever it falls in front of: the screen of the two. It
+	//covers nothing, so it adds no alpha: over a transparent part of the clip
+	//it is the light over black, and the host adds it to the layers beneath.
 	vec3 composite = 1.0 - ( 1.0 - base ) * ( 1.0 - shown );
+	float alpha    = clipAlpha + solid * ( 1.0 - clipAlpha );
 	if( HasClip > 0.5 )
+	{
 		composite = mix( clip, composite, Mix_ );
-	colour = vec4( toSrgb( composite ), HasClip > 0.5 ? clipAlpha : 1.0 );
+		alpha     = mix( clipAlpha, alpha, Mix_ );
+	}
+	colour = vec4( toSrgb( composite ), HasClip > 0.5 ? alpha : 1.0 );
 }
 )";
 

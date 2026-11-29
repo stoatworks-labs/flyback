@@ -1680,6 +1680,7 @@ public:
 	int frame        = 0;
 	bool fire        = false;
 	bool restart     = true;
+	bool rebase      = false;///< re-anchor at the next Advance (Engine::Rebase)
 };
 
 Engine::Engine() :
@@ -1711,6 +1712,11 @@ void Engine::Restart()
 	impl->restart = true;
 }
 
+void Engine::Rebase()
+{
+	impl->rebase = true;
+}
+
 void Engine::Advance( double now, double framePeriod, Frame& out )
 {
 	const auto start = std::chrono::steady_clock::now();
@@ -1724,13 +1730,14 @@ void Engine::Advance( double now, double framePeriod, Frame& out )
 
 	// A jump -- backwards, or more than half a second forwards -- is not
 	// replayed: re-anchor, keep the discharges, carry on.
-	if( impl->clock < 0.0 || now < impl->clock || now - impl->clock > 0.5 || impl->restart )
+	if( impl->clock < 0.0 || now < impl->clock || now - impl->clock > 0.5 || impl->restart || impl->rebase )
 	{
 		if( impl->restart || impl->clock < 0.0 )
 			m.Restart( now );
 		else
 			m.Rebase( now );
 		impl->restart = false;
+		impl->rebase  = false;
 		impl->clock   = now;
 		if( impl->fire )
 		{

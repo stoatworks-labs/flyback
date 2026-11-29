@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.15)
 
 project(Flyback
-    VERSION 0.2.0
+    VERSION 0.2.1
     LANGUAGES CXX
 )
 
@@ -112,6 +112,8 @@ add_library(flyback_core OBJECT
     source/Presets.h
     source/Flyback.h
     source/Flyback.cpp
+    source/ArenaPresets.h
+    source/ArenaPresets.cpp
 )
 
 target_include_directories(flyback_core PUBLIC source)
@@ -124,6 +126,13 @@ else()
     target_compile_definitions(flyback_core PUBLIC FLYBACK_SINGING=0)
 endif()
 set_target_properties(flyback_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# Arena-native presets (presets/arena/**.xml, built by arena_presets.py),
+# written into Resolume's preset folder on first load under a ledger keyed by
+# HV01. See source/ArenaPresets.h.
+# Anywhere but Resolume it writes nothing.
+include(cmake/ArenaPresets.cmake)
+arena_presets_embed(flyback_core "${CMAKE_CURRENT_SOURCE_DIR}/presets/arena" HV01)
 
 # On Windows/Linux the SDK headers we include pull in <GL/glew.h>. The SDK links
 # GLEW privately, so consumers need it too. macOS uses the system OpenGL

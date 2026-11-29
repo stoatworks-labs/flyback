@@ -1,6 +1,9 @@
 #include "Flyback.h"
 
+#include "ArenaPresets.h"
+
 #include "Diag.h"
+#include "GLState.h"
 
 #include <algorithm>
 #include <chrono>
@@ -34,6 +37,18 @@ constexpr unsigned int kPresetColumns[ presets::kParamCount ] = {
 static_assert( PT_ABOUT_END - PT_ABOUT_TEXT == stoatworks::about::kParamCount,
                "the About run no longer matches StoatworksAbout.h -- add or remove a PT_ABOUT_BUTTON_n" );
 
+namespace
+{
+// The preset installer logs once, from the first constructor in Resolume, which
+// can come before InitGL has opened the log: open it here (idempotent, and
+// mkdir(2) rather than a shell) rather than lose the line.
+void presetLog( const std::string& message )
+{
+	flyback::diag::init();
+	flyback::diag::info( message );
+}
+} // namespace
+
 FlybackPlugin::FlybackPlugin( bool overInput_ ) :
 	overInput( overInput_ )
 {
@@ -41,6 +56,10 @@ FlybackPlugin::FlybackPlugin( bool overInput_ ) :
 	SetMinInputs( overInput ? 1 : 0 );
 	SetMaxInputs( overInput ? 1 : 0 );
 	Declare();
+
+	// Resolume's own preset menu: write the bundled presets into its preset
+	// folder before Arena reads it. Once per process; nothing outside Resolume.
+	stoatworks::arena_presets::installBundled( &presetLog );
 }
 
 void FlybackPlugin::Declare()
@@ -368,6 +387,31 @@ void FlybackPlugin::SetClockScaleForTest( double scale )
 	clockScale = scale;
 }
 
+bool FlybackPlugin::IsRepeat()
+{
+	// hostTime is uninitialised in CFFGLPlugin until SetTime lands; with no
+	// host time there is nothing to compare, and every draw is a frame.
+	const double raw = hostTimeSeen ? hostTime : -1.0;
+	if( lastDrawn == nullptr || raw < 0.0 || lastRawTime < 0.0 )
+	{
+		repeatRun = 0;
+		return false;
+	}
+	// Seconds until the unit is voted on: a repeat is the same time to the
+	// bit, and a real frame moves a millisecond clock by ~16 and a seconds
+	// clock by ~0.016, both far past the bound either way.
+	const double moved = ( raw - lastRawTime ) * ( clockScale > 0.0 ? clockScale : 1.0 );
+	if( moved < 0.0 || moved >= kRepeatSeconds )
+	{
+		repeatRun = 0;
+		return false;
+	}
+	if( ++repeatRun <= kMaxRepeats )
+		return true;
+	repeatRun = 0;// a stopped clock: this draw is a frame
+	return false;
+}
+
 void FlybackPlugin::UpdateClock()
 {
 	const double wallNow = WallSeconds();
@@ -408,6 +452,7 @@ void FlybackPlugin::UpdateClock()
 //---------------------------------------------------------------------------
 FFResult FlybackPlugin::InitGL( const FFGLViewportStruct* viewport )
 {
+	HostGLState host;
 	diag::init();
 	const GLubyte* version = glGetString( GL_VERSION );
 	const GLubyte* gpu     = glGetString( GL_RENDERER );
@@ -428,6 +473,9 @@ FFResult FlybackPlugin::DeInitGL()
 	busy       = false;
 	busyResult = false;
 	haveShown  = false;
+	lastDrawn  = nullptr;
+	repeatRun  = 0;
+	HostGLState host;
 	renderer.DeInitGL();
 	lampPainter.DeInitGL();
 	rendererReady = false;
@@ -438,6 +486,8 @@ FFResult FlybackPlugin::ProcessOpenGL( ProcessOpenGLStruct* input )
 {
 	if( !rendererReady || input == nullptr )
 		return FF_FAIL;
+	// Whatever the host had bound or set, it gets back, on every way out.
+	HostGLState host;
 
 	GLint viewport[ 4 ] = { 0, 0, 0, 0 };
 	glGetIntegerv( GL_VIEWPORT, viewport );
@@ -458,9 +508,23 @@ FFResult FlybackPlugin::ProcessOpenGL( ProcessOpenGLStruct* input )
 	const double aspect = static_cast< double >( viewport[ 2 ] ) / viewport[ 3 ];
 
 	//-----------------------------------------------------------------------
+	// The host drawing the last instant again (Flyback.h, "Repeats"): the
+	// last picture, and nothing else moves. The clip is this draw's.
+	//-----------------------------------------------------------------------
+	if( IsRepeat() )
+	{
+		if( !renderer.Redisplay( *lastDrawn, lastLook, input->HostFBO, viewport, clip, maxU, maxV ) )
+			return FF_FAIL;
+		return DrawLamp( input->HostFBO, viewport ) ? FF_SUCCESS : FF_FAIL;
+	}
+
+	//-----------------------------------------------------------------------
 	// The clock, and the frame's length for the shutter and the persistence.
 	//-----------------------------------------------------------------------
 	UpdateClock();
+	// The frame the unit is settled on switches from the wall clock to the
+	// host's: the engine must re-anchor there, not step from one to the other.
+	const bool switchedClock = settledJump;
 	double period = lastNow >= 0.0 ? now - lastNow : 1.0 / 60.0;
 	const bool jumped = lastNow >= 0.0 && ( period < 0.0 || period > 0.5 || settledJump );
 	if( jumped || period <= 0.0 )
@@ -534,6 +598,7 @@ FFResult FlybackPlugin::ProcessOpenGL( ProcessOpenGLStruct* input )
 	if( r.engine.clip != nullptr )
 		next.clip = *r.engine.clip;
 	next.fire   = firePending || ( r.audioFires > 0.0f && analyser.Fired() );
+	next.rebase = switchedClock;
 	next.now    = now;
 	next.period = period;
 	next.look   = r.look;
@@ -542,6 +607,8 @@ FFResult FlybackPlugin::ProcessOpenGL( ProcessOpenGLStruct* input )
 	if( synchronous )
 	{
 		RunJob( next );
+		lastDrawn = &frame;
+		lastLook  = next.look;
 		if( !renderer.Render( frame, next.look, input->HostFBO, viewport, clip, maxU, maxV ) )
 			return FF_FAIL;
 		return DrawLamp( input->HostFBO, viewport ) ? FF_SUCCESS : FF_FAIL;
@@ -565,13 +632,16 @@ FFResult FlybackPlugin::ProcessOpenGL( ProcessOpenGLStruct* input )
 	{
 		// The very first frame: nothing has been computed yet. The apparatus
 		// with no light on it, rather than a black frame.
-		Frame empty;
-		if( !renderer.Render( empty, r.look, input->HostFBO, viewport, clip, maxU, maxV ) )
+		lastDrawn = &emptyFrame;
+		lastLook  = r.look;
+		if( !renderer.Render( emptyFrame, r.look, input->HostFBO, viewport, clip, maxU, maxV ) )
 			return FF_FAIL;
 		return DrawLamp( input->HostFBO, viewport ) ? FF_SUCCESS : FF_FAIL;
 	}
 	// The look travels with its frame, except where it is the clip's: this
 	// frame's clip is what the effect is drawn over.
+	lastDrawn = &shown;
+	lastLook  = shownLook;
 	if( !renderer.Render( shown, shownLook, input->HostFBO, viewport, clip, maxU, maxV ) )
 		return FF_FAIL;
 	return DrawLamp( input->HostFBO, viewport ) ? FF_SUCCESS : FF_FAIL;
@@ -596,6 +666,8 @@ void FlybackPlugin::RunJob( Job& j )
 	else
 		j.settings.clip = nullptr;
 	engine.Configure( j.settings );
+	if( j.rebase )
+		engine.Rebase();
 	if( j.fire )
 		engine.Fire();
 	engine.Advance( j.now, j.period, frame );

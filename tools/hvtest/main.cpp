@@ -43,9 +43,21 @@
         --onset        the first hit after a clip trigger fires (primed)
         --defaults     preset 1 is the constructor's defaults
         --names        every name fits the host's 16 bytes, and is unique
-        --state        the host's GL state comes back as it went in
+        --state        the host's GL state comes back as it went in: every binding,
+                       the blend, the alignments, the textures on ten units
+        --repeats      every instant drawn three times (a host's preview, output and
+                       thumbnails, SetTime repeating) gives the film drawn once, byte
+                       for byte: each machine, the worker thread, audio, the effect
+        --clock        a host clock in milliseconds (and one in seconds) is voted on
+                       against the wall clock, and the frame that switches to it
+                       re-anchors instead of stepping from one clock to the other
+        --construct    the process's first constructor takes under 1 ms and makes no
+                       log folder; the first log line makes it (a quote in the path too)
+        --alpha        Over on a premultiplied keyed clip: the clip passes through,
+                       light over transparency is light over black, the apparatus solid
         --negative     every check above, against a deliberately wrong model
         --bench        GPU ms/frame at 720p, 1080p and 4K (--sizes 720,1080); engine CPU ms/frame
+        --repeat N     draw every instant N times at one host time (any mode)
 
     The singing coil (Singing.inc; earshot fed sample-accurately, never a
     real device -- every engine here gets a scripted backend):
@@ -68,6 +80,7 @@
 */
 
 #include "Controls.h"
+#include "Diag.h"
 #include "Flyback.h"
 #include "Presets.h"
 #include "Singing.h"
@@ -83,7 +96,14 @@
 #include <CoreAudio/AudioHardware.h>
 #include <OpenGL/OpenGL.h>
 #include <OpenGL/gl3.h>
+#include <dirent.h>
 #include <dlfcn.h>
+#include <ftw.h>
+#include <crt_externs.h>
+#include <mach-o/dyld.h>
+#include <spawn.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 #include <zlib.h>
 
 #include <algorithm>
@@ -92,6 +112,7 @@
 #include <cmath>
 #include <csignal>
 #include <cerrno>
+#include <climits>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -155,6 +176,12 @@ void Note( const std::string& message )
 using Size = std::pair< int, int >;
 std::vector< Size > g_rasters;
 
+/// Draws per instant (`--repeat N`): a host draws one instant two or more
+/// times -- the preview, the output, thumbnails -- with SetTime repeating the
+/// same time. Every Rig takes it, so any render, film or check can be run
+/// that way; verify.sh films each machine once and three times and compares.
+int g_repeat = 1;
+
 std::vector< Size > Rasters( std::initializer_list< Size > development )
 {
 	return g_rasters.empty() ? std::vector< Size >( development ) : g_rasters;
@@ -186,6 +213,10 @@ struct Perturb
 	bool sameForOtherSeed = false;///< --determinism expects a different seed to render the same
 	bool swapGround       = false;///< --over expects the strikes to go to the floor despite the disc
 	bool deafOnset        = false;///< --onset runs an analyser that is not primed
+	bool repeatsDiffer    = false;///< --repeats expects three draws of an instant to change the picture
+	bool clockUnitWrong   = false;///< --clock expects the engine on the host's raw units, not seconds
+	bool eagerLogFolder   = false;///< --construct expects the constructor to make the log folder
+	bool hollowApparatus  = false;///< --alpha expects the apparatus left transparent over a transparent clip
 
 	// The singing coil.
 	double singPitchScale    = 1.0; ///< --sing, --sing-picture expect the rate to be the pitch x this
@@ -696,6 +727,10 @@ struct Rig
 	AudioFeed feed = AudioFeed::Silence;
 	std::set< int > hits;
 	Feeder audio;///< the singing coil's: nothing unless a signal is set
+	int repeat       = g_repeat;///< draws per instant, every one at the same SetTime (a host's preview, output, thumbnails)
+	double timeScale = 1.0;     ///< host clock units per second: 1000 is Resolume's milliseconds
+	/// Called after every draw, with its index within the instant (0 first).
+	std::function< void( int ) > afterDraw;
 
 	ProcessOpenGLStruct process    = {};
 	FFGLTextureStruct inputStruct  = {};
@@ -855,18 +890,28 @@ struct Rig
 	{
 		for( int i = 0; i < frames; ++i )
 		{
-			plugin->SetTime( origin + frame / kFps );
+			const double t = ( origin + frame / kFps ) * timeScale;
+			plugin->SetTime( t );
 			Feed( frame );
 			audio.Before( plugin->PitchForTest() );
 			++frame;
-			glBindFramebuffer( GL_FRAMEBUFFER, outputFBO );
-			glViewport( 0, 0, width, height );
-			glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
-			glClear( GL_COLOR_BUFFER_BIT );
-			if( plugin->ProcessOpenGL( &process ) != FF_SUCCESS )
+			for( int draw = 0; draw < std::max( 1, repeat ); ++draw )
 			{
-				std::fprintf( stderr, "ProcessOpenGL failed\n" );
-				return false;
+				// A host's second and third draws of an instant: the same time
+				// again, into a cleared target (`--repeat`).
+				if( draw > 0 )
+					plugin->SetTime( t );
+				glBindFramebuffer( GL_FRAMEBUFFER, outputFBO );
+				glViewport( 0, 0, width, height );
+				glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
+				glClear( GL_COLOR_BUFFER_BIT );
+				if( plugin->ProcessOpenGL( &process ) != FF_SUCCESS )
+				{
+					std::fprintf( stderr, "ProcessOpenGL failed\n" );
+					return false;
+				}
+				if( afterDraw )
+					afterDraw( draw );
 			}
 		}
 		return true;
@@ -2141,19 +2186,60 @@ int runNames( const Perturb& )
 //===========================================================================
 // --state
 //===========================================================================
+/// A linked program the "host" can leave bound: the plugin must hand it back.
+GLuint hostProgram()
+{
+	static GLuint program = 0;
+	if( program != 0 )
+		return program;
+	const char* vs = "#version 410 core\nvoid main() { gl_Position = vec4( 0.0 ); }\n";
+	const char* fs = "#version 410 core\nout vec4 c;\nvoid main() { c = vec4( 1.0 ); }\n";
+	const GLuint v = glCreateShader( GL_VERTEX_SHADER ), f = glCreateShader( GL_FRAGMENT_SHADER );
+	glShaderSource( v, 1, &vs, nullptr );
+	glShaderSource( f, 1, &fs, nullptr );
+	glCompileShader( v );
+	glCompileShader( f );
+	program = glCreateProgram();
+	glAttachShader( program, v );
+	glAttachShader( program, f );
+	glLinkProgram( program );
+	glDeleteShader( v );
+	glDeleteShader( f );
+	GLint linked = 0;
+	glGetProgramiv( program, GL_LINK_STATUS, &linked );
+	return linked ? program : 0;
+}
+
 int runState( const Perturb& )
 {
 	std::printf( "\n=== state: what the host hands over is what it gets back\n" );
 	const Size size = Rasters( { { 320, 180 } } ).front();
 	const int w = size.first, h = size.second;
 	std::printf( "  at %dx%d\n", w, h );
+	// The light pass binds units 0 to 8; one more is watched in case a pass grows.
+	constexpr int kUnits = 10;
 	for( bool over : { false, true } )
 	{
 		Rig rig;
 		if( !rig.Init( w, h, over ) )
 			return 1;
-		GLuint hostArray = 0;
+		// Everything a host might leave bound or set when it calls a plugin --
+		// none of it the FFGL default, so "reset to 0" and "restored" differ.
+		GLuint hostArray = 0, hostBuffers[ 2 ] = { 0, 0 }, hostTextures[ kUnits ] = {};
 		glGenVertexArrays( 1, &hostArray );
+		glGenBuffers( 2, hostBuffers );
+		glBindBuffer( GL_PIXEL_PACK_BUFFER, hostBuffers[ 1 ] );
+		glBufferData( GL_PIXEL_PACK_BUFFER, 64, nullptr, GL_STREAM_READ );
+		glBindBuffer( GL_PIXEL_PACK_BUFFER, 0 );
+		glBindBuffer( GL_ARRAY_BUFFER, hostBuffers[ 0 ] );
+		glBufferData( GL_ARRAY_BUFFER, 64, nullptr, GL_STATIC_DRAW );
+		glBindBuffer( GL_ARRAY_BUFFER, 0 );
+		for( int u = 0; u < kUnits; ++u )
+		{
+			const float texel[ 4 ] = { 0.5f, 0.5f, 0.5f, 1.0f };
+			hostTextures[ u ] = makeTexture( 1, 1, texel, GL_RGBA8 );
+		}
+		const GLuint program = hostProgram();
 		int problems = 0;
 		std::string what;
 		for( int frame = 0; frame < 3; ++frame )
@@ -2163,60 +2249,458 @@ int runState( const Perturb& )
 			glBindVertexArray( hostArray );
 			glEnable( GL_BLEND );
 			glBlendFuncSeparate( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ZERO );
+			glBlendEquationSeparate( GL_FUNC_ADD, GL_MAX );
+			glBlendColor( 0.1f, 0.2f, 0.3f, 0.4f );
 			glClearColor( 0.2f, 0.3f, 0.4f, 0.5f );
 			glEnable( GL_SCISSOR_TEST );
 			glScissor( 0, 0, w, h );
+			glPixelStorei( GL_PACK_ALIGNMENT, 8 );
+			glPixelStorei( GL_UNPACK_ALIGNMENT, 2 );
+			glBindBuffer( GL_ARRAY_BUFFER, hostBuffers[ 0 ] );
+			glBindBuffer( GL_PIXEL_PACK_BUFFER, hostBuffers[ 1 ] );
+			for( int u = 0; u < kUnits; ++u )
+			{
+				glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + u ) );
+				glBindTexture( GL_TEXTURE_2D, hostTextures[ u ] );
+			}
 			glActiveTexture( GL_TEXTURE3 );
-			glActiveTexture( GL_TEXTURE0 );
-			glUseProgram( 0 );
+			glUseProgram( program );
 			rig.plugin->SetTime( frame / kFps );
 			if( rig.plugin->ProcessOpenGL( &rig.process ) != FF_SUCCESS )
 				return 1;
-			GLint viewport[ 4 ] = {}, array = 0, program = 0, unit = 0, fbo = 0, src = 0, dst = 0, pack = 0, arrayBuffer = 0;
-			GLfloat clear[ 4 ] = {};
+			GLint viewport[ 4 ] = {}, array = 0, prog = 0, unit = 0, fbo = 0, src = 0, dst = 0, srcA = 0, dstA = 0, eqRgb = 0, eqA = 0,
+			      pack = 0, arrayBuffer = 0, packAlign = 0, unpackAlign = 0;
+			GLfloat clear[ 4 ] = {}, blendColour[ 4 ] = {};
 			glGetIntegerv( GL_VIEWPORT, viewport );
 			glGetIntegerv( GL_VERTEX_ARRAY_BINDING, &array );
-			glGetIntegerv( GL_CURRENT_PROGRAM, &program );
+			glGetIntegerv( GL_CURRENT_PROGRAM, &prog );
 			glGetIntegerv( GL_ACTIVE_TEXTURE, &unit );
 			glGetIntegerv( GL_FRAMEBUFFER_BINDING, &fbo );
 			glGetIntegerv( GL_BLEND_SRC_RGB, &src );
 			glGetIntegerv( GL_BLEND_DST_RGB, &dst );
+			glGetIntegerv( GL_BLEND_SRC_ALPHA, &srcA );
+			glGetIntegerv( GL_BLEND_DST_ALPHA, &dstA );
+			glGetIntegerv( GL_BLEND_EQUATION_RGB, &eqRgb );
+			glGetIntegerv( GL_BLEND_EQUATION_ALPHA, &eqA );
 			glGetIntegerv( GL_PIXEL_PACK_BUFFER_BINDING, &pack );
 			glGetIntegerv( GL_ARRAY_BUFFER_BINDING, &arrayBuffer );
+			glGetIntegerv( GL_PACK_ALIGNMENT, &packAlign );
+			glGetIntegerv( GL_UNPACK_ALIGNMENT, &unpackAlign );
 			glGetFloatv( GL_COLOR_CLEAR_VALUE, clear );
+			glGetFloatv( GL_BLEND_COLOR, blendColour );
 			auto expect = [ & ]( bool ok, const char* name ) {
 				if( !ok )
 				{
 					++problems;
-					what += std::string( " " ) + name;
+					if( what.find( std::string( " " ) + name ) == std::string::npos )
+						what += std::string( " " ) + name;
 				}
 			};
 			expect( viewport[ 2 ] == w && viewport[ 3 ] == h, "viewport" );
 			expect( array == static_cast< GLint >( hostArray ), "vertex-array" );
-			expect( program == 0, "program" );
-			expect( unit == GL_TEXTURE0, "active-unit" );
+			expect( prog == static_cast< GLint >( program ), "program" );
+			expect( unit == GL_TEXTURE3, "active-unit" );
 			expect( fbo == static_cast< GLint >( rig.outputFBO ), "framebuffer" );
-			expect( glIsEnabled( GL_BLEND ) && src == GL_SRC_ALPHA && dst == GL_ONE_MINUS_SRC_ALPHA, "blend" );
+			expect( glIsEnabled( GL_BLEND ) && src == GL_SRC_ALPHA && dst == GL_ONE_MINUS_SRC_ALPHA && srcA == GL_ONE && dstA == GL_ZERO, "blend" );
+			expect( eqRgb == GL_FUNC_ADD && eqA == GL_MAX, "blend-equation" );
+			expect( blendColour[ 0 ] == 0.1f && blendColour[ 1 ] == 0.2f && blendColour[ 2 ] == 0.3f && blendColour[ 3 ] == 0.4f, "blend-colour" );
 			expect( glIsEnabled( GL_SCISSOR_TEST ), "scissor" );
 			expect( clear[ 0 ] == 0.2f && clear[ 1 ] == 0.3f && clear[ 2 ] == 0.4f && clear[ 3 ] == 0.5f, "clear-colour" );
-			expect( pack == 0 && arrayBuffer == 0, "buffers" );
-			for( int u = 0; u < 8; ++u )
+			expect( packAlign == 8, "pack-alignment" );
+			expect( unpackAlign == 2, "unpack-alignment" );
+			expect( pack == static_cast< GLint >( hostBuffers[ 1 ] ) && arrayBuffer == static_cast< GLint >( hostBuffers[ 0 ] ), "buffers" );
+			for( int u = 0; u < kUnits; ++u )
 			{
 				GLint bound = 0;
 				glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + u ) );
 				glGetIntegerv( GL_TEXTURE_BINDING_2D, &bound );
-				expect( bound == 0, "texture-unit" );
+				expect( bound == static_cast< GLint >( hostTextures[ u ] ), "texture-units" );
 			}
 			glActiveTexture( GL_TEXTURE0 );
 		}
+		glUseProgram( 0 );
 		glDisable( GL_SCISSOR_TEST );
 		glDisable( GL_BLEND );
+		glBlendEquation( GL_FUNC_ADD );
+		glBlendColor( 0.0f, 0.0f, 0.0f, 0.0f );
+		glPixelStorei( GL_PACK_ALIGNMENT, 4 );
+		glPixelStorei( GL_UNPACK_ALIGNMENT, 4 );
+		glBindBuffer( GL_ARRAY_BUFFER, 0 );
+		glBindBuffer( GL_PIXEL_PACK_BUFFER, 0 );
+		for( int u = kUnits - 1; u >= 0; --u )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + u ) );
+			glBindTexture( GL_TEXTURE_2D, 0 );
+		}
+		glDeleteTextures( kUnits, hostTextures );
+		glDeleteBuffers( 2, hostBuffers );
 		glBindVertexArray( 0 );
 		glDeleteVertexArrays( 1, &hostArray );
-		Check( problems == 0, fmt( "%s, three frames: viewport, vertex array, program, active unit, framebuffer, blend, scissor, clear "
-		                           "colour, buffers and eight texture units as the host left them (%d wrong:%s)",
-		                           over ? "effect" : "source", problems, what.empty() ? " none" : what.c_str() ) );
+		Check( problems == 0, fmt( "%s, three frames: viewport, vertex array, program, active unit, framebuffer, blend function, equation "
+		                           "and colour, scissor, clear colour, pack and unpack alignment, array and pack buffers, and the "
+		                           "textures on %d units, as the host left them (%d wrong:%s)",
+		                           over ? "effect" : "source", kUnits, problems, what.empty() ? " none" : what.c_str() ) );
 	}
+	return Verdict();
+}
+
+//===========================================================================
+// --repeats
+//===========================================================================
+int runRepeats( const Perturb& perturb )
+{
+	std::printf( "\n=== repeats: a host that draws each instant three times (preview, output, thumbnails) gets one picture\n" );
+	const Size size = Rasters( { { 320, 180 } } ).front();
+	std::printf( "  at %dx%d\n", size.first, size.second );
+	struct Case
+	{
+		const char* what;
+		bool effect;
+		Machine machine;
+		bool worker;
+		bool audio;
+	};
+	const Case cases[] = {
+		{ "Jacob's Ladder", false, Machine::Ladder, false, false },
+		{ "Tesla Coil", false, Machine::Tesla, false, false },
+		{ "Van de Graaff", false, Machine::VanDeGraaff, false, false },
+		{ "Plasma Globe", false, Machine::Globe, false, false },
+		{ "Lichtenberg", false, Machine::Lichtenberg, false, false },
+		{ "Tesla Coil, worker thread", false, Machine::Tesla, true, false },
+		{ "Plasma Globe, worker thread", false, Machine::Globe, true, false },
+		{ "Tesla Coil, Audio Drive + Fires", false, Machine::Tesla, false, true },
+		{ "Over: Tesla Coil on the card", true, Machine::Tesla, false, false },
+		{ "Over, worker thread", true, Machine::Tesla, true, false },
+	};
+	constexpr int kFrames = 90, kDraws = 3;
+	for( const Case& c : cases )
+	{
+		// Every draw's picture, by instant.
+		auto film = [ & ]( int draws ) {
+			std::vector< std::vector< Bytes > > out;
+			Rig rig;
+			if( !rig.Init( size.first, size.second, c.effect, nullptr, c.worker ) )
+				return out;
+			rig.repeat = draws;
+			rig.Set( PT_MACHINE, static_cast< float >( c.machine ) );
+			if( c.audio )
+			{
+				// The analyser on a beat: its level drives the supply, its
+				// onsets fire (no interrupter clock), so a follower stepped per
+				// draw shows in the streamers.
+				rig.feed = AudioFeed::Pulses;
+				rig.Set( PT_BPS, 0.0f );
+				rig.Set( PT_AUDIO_FIRES, 0.6f );
+				rig.Set( PT_AUDIO_DRIVE, 1.0f );
+			}
+			rig.afterDraw = [ & ]( int draw ) {
+				if( draw == 0 )
+					out.emplace_back();
+				out.back().push_back( rig.Output() );
+			};
+			if( !rig.Render( kFrames ) )
+				out.clear();
+			return out;
+		};
+		const auto once = film( 1 ), thrice = film( kDraws );
+		int differ = 0, first = -1, lit = 0;
+		const bool complete = once.size() == static_cast< size_t >( kFrames ) && thrice.size() == static_cast< size_t >( kFrames );
+		for( size_t i = 0; complete && i < once.size(); ++i )
+		{
+			bool same = thrice[ i ].size() == static_cast< size_t >( kDraws );
+			for( const Bytes& draw : thrice[ i ] )
+				same = same && draw == once[ i ][ 0 ];
+			if( !same )
+			{
+				++differ;
+				if( first < 0 )
+					first = static_cast< int >( i );
+			}
+			if( i > 0 && once[ i ][ 0 ] != once[ i - 1 ][ 0 ] )
+				++lit;
+		}
+		// The films must move, or "the same" proves nothing.
+		const bool identical = complete && differ == 0;
+		Check( complete && lit >= kFrames / 3 && ( perturb.repeatsDiffer ? !identical : identical ),
+		       fmt( "%-32s %d instants, each drawn %d times: %d differ from the film drawn once%s (the film changes on %d frames)",
+		            c.what, kFrames, kDraws, differ, first >= 0 ? fmt( ", the first at instant %d", first ).c_str() : "", lit ) );
+	}
+	return Verdict();
+}
+
+//===========================================================================
+// --clock
+//===========================================================================
+int runClock( const Perturb& perturb )
+{
+	std::printf( "\n=== clock: the host's unit is voted on against the wall clock, and no frame steps across the switch\n" );
+	const Size size = Rasters( { { 320, 180 } } ).front();
+	std::printf( "  at %dx%d, paced at 60 frames a second of wall time\n", size.first, size.second );
+	// The host's clock a third of a second ahead of the plugin's own: inside
+	// the engine's half-second re-anchor window, so a step taken from the wall
+	// clock's last time to the host's first is 0.3 s of bangs in one frame.
+	constexpr double kAhead = 0.3;
+	constexpr int kFrames   = 40;
+	for( const double unit : { 1000.0, 1.0 } )
+	{
+		Rig rig;
+		if( !rig.Init( size.first, size.second, false ) )
+			return 1;
+		rig.plugin->SetClockScaleForTest( 0.0 );// vote, as in a host
+		rig.timeScale = unit;
+		rig.origin    = kAhead;
+		rig.Set( PT_MACHINE, static_cast< float >( Machine::Tesla ) );
+		const double bps = BpsFromParam( rig.plugin->Effective( PT_BPS ) );
+		Engine& engine   = rig.plugin->EngineForTest();
+		std::vector< double > wallDelta;
+		auto tick = std::chrono::steady_clock::now();
+		auto last = tick;
+		for( int i = 0; i < kFrames; ++i )
+		{
+			const auto start = std::chrono::steady_clock::now();
+			wallDelta.push_back( i == 0 ? 0.0 : std::chrono::duration< double >( start - last ).count() );
+			last = start;
+			if( !rig.Render( 1 ) )
+				return 1;
+			tick += std::chrono::microseconds( 16667 );
+			std::this_thread::sleep_until( tick );
+		}
+		// Bangs per engine step. Before the unit is settled a step is the wall
+		// clock's: the frame the harness measured, plus 2 ms for where inside
+		// ProcessOpenGL the plugin reads it. After it, a host frame. The switch
+		// itself must re-anchor, not step from one clock's time to the other's.
+		std::map< int, int > perFrame;
+		for( const Event& e : engine.Events() )
+			++perFrame[ e.frame ];
+		int worstOver = 0, worstFrame = -1, worstBangs = 0, worstAllowed = 0, total = 0;
+		for( const auto& entry : perFrame )
+		{
+			total += entry.second;
+			const int f       = entry.first;
+			const double step = std::max( 1.0 / kFps, ( f >= 0 && f < kFrames ? wallDelta[ static_cast< size_t >( f ) ] : 0.0 ) + 0.002 );
+			const int allowed = static_cast< int >( std::ceil( bps * step ) ) + 1;
+			if( worstFrame < 0 || entry.second - allowed > worstOver )
+			{
+				worstOver    = entry.second - allowed;
+				worstFrame   = f;
+				worstBangs   = entry.second;
+				worstAllowed = allowed;
+			}
+		}
+		// After the vote, the engine runs on the host's time in seconds: the
+		// last bang is within one interval of the host's last time.
+		const double hostNow   = ( kAhead + ( kFrames - 1 ) / kFps ) * ( perturb.clockUnitWrong ? unit : 1.0 );
+		const double lastBang  = engine.Events().empty() ? -1.0 : engine.Events().back().time;
+		const bool onHostClock = lastBang <= hostNow + 1e-6 && lastBang > hostNow - 1.0 / bps - 1.0 / kFps;
+		Check( onHostClock, fmt( "a clock in %s: settled, the last bang at %.4f s against the host's %.4f s", unit == 1.0 ? "seconds" : "milliseconds",
+		                         lastBang, hostNow ) );
+		Check( worstOver <= 0 && total > 0,
+		       fmt( "a clock in %s, %.1f s ahead of the plugin's own: %d bangs in %d frames at %.0f BPS, none in a frame more than its step "
+		            "holds (nearest: %d bangs on frame %d, which held %d)",
+		            unit == 1.0 ? "seconds" : "milliseconds", kAhead, total, kFrames, bps, worstBangs, worstFrame, worstAllowed ) );
+	}
+	return Verdict();
+}
+
+//===========================================================================
+// --construct
+//===========================================================================
+/// The child half: one process, so this constructor is the process's first.
+int runConstructProbe( const std::string& dir )
+{
+	setenv( "FLYBACK_LOG_DIR", dir.c_str(), 1 );
+	struct stat st {};
+	double firstUs = 0.0, secondUs = 0.0;
+	bool folderAfter = false;
+	{
+		const auto t0 = std::chrono::steady_clock::now();
+		FlybackPlugin source( false );
+		const auto t1 = std::chrono::steady_clock::now();
+		FlybackPlugin effect( true );
+		const auto t2 = std::chrono::steady_clock::now();
+		firstUs     = std::chrono::duration< double, std::micro >( t1 - t0 ).count();
+		secondUs    = std::chrono::duration< double, std::micro >( t2 - t1 ).count();
+		folderAfter = stat( dir.c_str(), &st ) == 0;
+	}
+	const char* line = "construct probe: the first line";
+	diag::info( line );
+	bool logged = false;
+	if( DIR* d = opendir( dir.c_str() ) )
+	{
+		while( dirent* entry = readdir( d ) )
+		{
+			if( entry->d_name[ 0 ] == '.' )
+				continue;
+			std::ifstream file( dir + "/" + entry->d_name );
+			const std::string text( ( std::istreambuf_iterator< char >( file ) ), std::istreambuf_iterator< char >() );
+			logged = logged || ( text.find( line ) != std::string::npos && text.find( "plugin loaded" ) != std::string::npos );
+		}
+		closedir( d );
+	}
+	std::printf( "first_us %.1f\nsecond_us %.1f\nfolder_after_construct %d\nlogged %d\n", firstUs, secondUs, folderAfter ? 1 : 0, logged ? 1 : 0 );
+	return 0;
+}
+
+int removeEntry( const char* path, const struct stat*, int, struct FTW* )
+{
+	return remove( path );
+}
+
+int runConstruct( const Perturb& perturb )
+{
+	std::printf( "\n=== construct: the first constructor takes microseconds and touches no disk; the log folder waits for the first line\n" );
+	// A host deletes one instance on another thread while it constructs the
+	// next, and the SDK's prototype is deleted mid-instantiateGL behind a slow
+	// constructor (Arena 7.29). The fleet's slow ones ran `mkdir -p` through a
+	// shell: 3 to 8 ms, and broken by a quote in the path. 1 ms is a third of
+	// the fastest of those.
+	constexpr double kBudgetUs = 1000.0;
+	char self[ PATH_MAX ];
+	uint32_t length = sizeof( self );
+	if( _NSGetExecutablePath( self, &length ) != 0 )
+		return 1;
+	const char* tmp = std::getenv( "TMPDIR" );
+	std::string base = std::string( tmp && *tmp ? tmp : "/tmp" ) + "/hvtest-construct-XXXXXX";
+	if( mkdtemp( &base[ 0 ] ) == nullptr )
+		return 1;
+	// Where the log would go: a plain folder, and one whose name a shell would
+	// have to quote. Neither exists yet; both are two levels deep.
+	for( const char* name : { "logs", "it's a \"log\" folder" } )
+	{
+		const std::string dir = base + "/" + name + "/flyback";
+		int out[ 2 ];
+		if( pipe( out ) != 0 )
+			return 1;
+		posix_spawn_file_actions_t actions;
+		posix_spawn_file_actions_init( &actions );
+		posix_spawn_file_actions_adddup2( &actions, out[ 1 ], STDOUT_FILENO );
+		posix_spawn_file_actions_addclose( &actions, out[ 0 ] );
+		std::string arg = "--construct-probe";
+		char* argv[] = { self, &arg[ 0 ], const_cast< char* >( dir.c_str() ), nullptr };
+		pid_t pid    = 0;
+		const int spawned = posix_spawn( &pid, self, &actions, nullptr, argv, *_NSGetEnviron() );
+		posix_spawn_file_actions_destroy( &actions );
+		close( out[ 1 ] );
+		std::string text;
+		char buffer[ 256 ];
+		ssize_t got = 0;
+		while( spawned == 0 && ( got = read( out[ 0 ], buffer, sizeof( buffer ) ) ) > 0 )
+			text.append( buffer, static_cast< size_t >( got ) );
+		close( out[ 0 ] );
+		int status = 0;
+		if( spawned == 0 )
+			waitpid( pid, &status, 0 );
+		double firstUs = -1.0, secondUs = -1.0;
+		int folder = -1, logged = -1;
+		std::sscanf( text.c_str(), "first_us %lf\nsecond_us %lf\nfolder_after_construct %d\nlogged %d", &firstUs, &secondUs, &folder, &logged );
+		const bool ran = spawned == 0 && WIFEXITED( status ) && WEXITSTATUS( status ) == 0 && logged >= 0;
+		Check( ran && firstUs >= 0.0 && firstUs < kBudgetUs,
+		       fmt( "log folder '%s': the process's first constructor took %.0f us, the next %.0f us (budget %.0f us)", name, firstUs, secondUs,
+		            kBudgetUs ) );
+		const bool expectFolder = perturb.eagerLogFolder;
+		Check( ran && ( folder == 1 ) == expectFolder,
+		       fmt( "log folder '%s': %s after two constructors", name, folder == 1 ? "MADE" : "not made" ) );
+		Check( ran && logged == 1, fmt( "log folder '%s': made by the first line, which is in the log after the build line (%s)", name,
+		                                logged == 1 ? "yes" : "NO" ) );
+	}
+	nftw( base.c_str(), removeEntry, 16, FTW_DEPTH | FTW_PHYS );
+	return Verdict();
+}
+
+//===========================================================================
+// --alpha
+//===========================================================================
+int runAlpha( const Perturb& perturb )
+{
+	std::printf( "\n=== alpha: Over keeps a keyed clip keyed, its light over transparency is its light over black, and the apparatus is solid\n" );
+	const Size size = Rasters( { { 320, 180 } } ).front();
+	const int w = size.first, h = size.second;
+	std::printf( "  at %dx%d\n", w, h );
+	// A keyed clip, premultiplied as a host hands an effect its input:
+	// transparent over the middle where the coil stands, an opaque grey on the
+	// right, a half-alpha band between. Its twin is the same clip with black,
+	// opaque, where it is transparent. Both are dark (luma under the Ground
+	// Threshold), so both ground nothing and the engine runs the same.
+	auto card = [ & ]( bool keyed ) {
+		Floats px( static_cast< size_t >( w ) * h * 4, 0.0f );
+		for( int y = 0; y < h; ++y )
+			for( int x = 0; x < w; ++x )
+			{
+				const double u = ( x + 0.5 ) / w;
+				float* p       = &px[ ( static_cast< size_t >( y ) * w + x ) * 4 ];
+				float grey = 0.0f, alpha = keyed ? 0.0f : 1.0f;
+				if( u > 0.80 )
+					grey = 0.45f, alpha = 1.0f;
+				else if( u > 0.70 )
+					grey = 0.45f * 0.5f, alpha = 0.5f;// premultiplied: 0.45 at half alpha
+				p[ 0 ] = p[ 1 ] = p[ 2 ] = grey;
+				p[ 3 ] = keyed ? alpha : 1.0f;
+			}
+		return px;
+	};
+	const Floats keyedCard = card( true ), blackCard = card( false );
+	auto film = [ & ]( const Floats& clip, bool apparatus, bool light ) {
+		Rig rig;
+		if( !rig.Init( w, h, true, &clip ) )
+			return Bytes();
+		rig.Set( PT_MACHINE, static_cast< float >( Machine::Tesla ) );
+		rig.Set( PT_APPARATUS, apparatus ? 1.0f : 0.0f );
+		if( !light )
+			rig.Set( PT_BPS, 0.0f );
+		rig.Render( 30 );
+		return rig.Output();
+	};
+	const Bytes keyedOn = film( keyedCard, true, true ), blackOn = film( blackCard, true, true );
+	const Bytes keyedOff = film( keyedCard, false, true ), blackOff = film( blackCard, false, true );
+	const Bytes keyedBare = film( keyedCard, false, false );
+	if( keyedOn.empty() || blackOn.empty() || keyedOff.empty() || blackOff.empty() || keyedBare.empty() )
+		return 1;
+	int rgbDiffer = 0, transparentPx = 0, apparatusPx = 0, apparatusHollow = 0, strayAlpha = 0, lightPx = 0, passDiffer = 0;
+	for( size_t i = 0; i < keyedOn.size() / 4; ++i )
+	{
+		const float* in          = &keyedCard[ i * 4 ];
+		const unsigned char* kOn  = &keyedOn[ i * 4 ];
+		const unsigned char* bOn  = &blackOn[ i * 4 ];
+		const unsigned char* kOff = &keyedOff[ i * 4 ];
+		const unsigned char* bOff = &blackOff[ i * 4 ];
+		const unsigned char* bare = &keyedBare[ i * 4 ];
+		// No light and no apparatus: the clip itself, half-alpha band and all.
+		for( int c = 0; c < 4; ++c )
+			if( std::abs( static_cast< int >( bare[ c ] ) - static_cast< int >( std::lround( in[ c ] * 255.0f ) ) ) > 1 )
+			{
+				++passDiffer;
+				break;
+			}
+		if( in[ 3 ] > 0.0f )
+			continue;
+		++transparentPx;
+		for( int c = 0; c < 3; ++c )
+			if( kOn[ c ] != bOn[ c ] || kOff[ c ] != bOff[ c ] )
+			{
+				++rgbDiffer;
+				break;
+			}
+		if( kOff[ 3 ] != 0 )
+			++strayAlpha;
+		if( kOff[ 0 ] + kOff[ 1 ] + kOff[ 2 ] > 0 )
+			++lightPx;
+		// The apparatus is where drawing it changed the picture over black.
+		if( bOn[ 0 ] != bOff[ 0 ] || bOn[ 1 ] != bOff[ 1 ] || bOn[ 2 ] != bOff[ 2 ] )
+		{
+			++apparatusPx;
+			if( kOn[ 3 ] == 0 )
+				++apparatusHollow;
+		}
+	}
+	Check( passDiffer == 0, fmt( "no light, no apparatus: the keyed clip comes out as it went in, to an 8-bit step (%d pixels differ)", passDiffer ) );
+	Check( transparentPx > 0 && rgbDiffer == 0,
+	       fmt( "over the clip's %d transparent pixels the colour is the colour over opaque black, to the byte (%d differ): light, added", transparentPx,
+	            rgbDiffer ) );
+	Check( lightPx > 0 && strayAlpha == 0,
+	       fmt( "light alone leaves a transparent pixel transparent: %d lit there, %d given alpha", lightPx, strayAlpha ) );
+	const bool solid = apparatusPx > 0 && apparatusHollow == 0;
+	Check( apparatusPx > 0 && ( perturb.hollowApparatus ? apparatusHollow == apparatusPx : solid ),
+	       fmt( "Show Apparatus over transparency: %d of the coil's %d pixels there left fully transparent", apparatusHollow, apparatusPx ) );
 	return Verdict();
 }
 
@@ -2254,6 +2738,10 @@ int runNegative( const std::set< std::string >* only = nullptr )
 	add( "determinism", runDeterminism, []( Perturb& p ) { p.sameForOtherSeed = true; }, "expect another seed to render the same" );
 	add( "over", runOver, []( Perturb& p ) { p.swapGround = true; }, "expect the strikes on the floor despite the disc" );
 	add( "onset", runOnset, []( Perturb& p ) { p.deafOnset = true; }, "an analyser that is not primed" );
+	add( "repeats", runRepeats, []( Perturb& p ) { p.repeatsDiffer = true; }, "expect a second and third draw of an instant to change it" );
+	add( "clock", runClock, []( Perturb& p ) { p.clockUnitWrong = true; }, "expect the engine on the host's raw units, not seconds" );
+	add( "construct", runConstruct, []( Perturb& p ) { p.eagerLogFolder = true; }, "expect the constructor to make the log folder" );
+	add( "alpha", runAlpha, []( Perturb& p ) { p.hollowApparatus = true; }, "expect the apparatus see-through over a transparent clip" );
 	// The singing coil.
 	add( "sing", runSing, []( Perturb& p ) { p.singPitchScale = 1.01; }, "expect the rate 1% (17 cents) above the detected pitch" );
 	add( "sing", runSing, []( Perturb& p ) { p.singHooks = kSingHookPhaseReset; }, "an interrupter that throws its phase away every frame" );
@@ -2576,6 +3064,10 @@ int main( int argc, char** argv )
 		{ "light", { runLight, true } },              { "exposure", { runExposure, true } },
 		{ "determinism", { runDeterminism, true } },  { "over", { runOver, true } },
 		{ "onset", { runOnset, true } },              { "state", { runState, true } },
+		// The host's habits (Arena 7.29): repeated draws, its clock's unit,
+		// a constructor on a deadline, a premultiplied keyed clip.
+		{ "repeats", { runRepeats, true } },          { "clock", { runClock, true } },
+		{ "construct", { runConstruct, false } },     { "alpha", { runAlpha, true } },
 		// The singing coil (Singing.inc).
 		{ "sing", { runSing, false } },               { "sing-clock", { runSingClock, false } },
 		{ "sing-memory", { runSingMemory, false } },  { "device", { runDevice, false } },
@@ -2597,6 +3089,10 @@ int main( int argc, char** argv )
 			             "                                (sets FLYBACK_NO_DEVICES=1: nothing else is opened)\n\n"
 			             "  --laplace --dimension --ladder --tesla --vdg --kirchhoff --light --exposure\n"
 			             "  --determinism --over --onset --defaults --names --state --negative [--only a,b] --bench [--sizes 720,1080]\n"
+			             "  --repeats --clock --construct --alpha   the host's habits: repeated draws, its clock's unit, a constructor\n"
+			             "                on a deadline, a premultiplied keyed clip\n"
+			             "  --repeat N   draw every instant N times at the same host time, as a host's preview, output and\n"
+			             "               thumbnails do (any render, film, pipe, bench or check)\n"
 			             "  --sing --sing-clock --sing-memory --device --sing-picture --off --lamp --resize-sing\n"
 			             "  --demo-music DIR   every .wav in DIR through the singing coil: a report\n"
 			             "  --trap-probe       reach CoreAudio three ways (only under tools/catrap's dylib)\n"
@@ -2686,6 +3182,22 @@ int main( int argc, char** argv )
 		}
 		else if( a == "--trap-probe" )
 			mode = "trap-probe";
+		else if( a == "--construct-probe" && next )
+		{
+			// --construct's child: nothing may run before its constructor.
+			return runConstructProbe( argv[ i + 1 ] );
+		}
+		else if( a == "--repeat" && next )
+		{
+			char* end    = nullptr;
+			const long n = std::strtol( argv[ ++i ], &end, 10 );
+			if( end == nullptr || *end != '\0' || n < 1 || n > 16 )
+			{
+				std::fprintf( stderr, "--repeat wants a count of draws per instant, 1 to 16, got '%s'\n", argv[ i ] );
+				return 2;
+			}
+			g_repeat = static_cast< int >( n );
+		}
 		else if( a == "--only" && next )
 		{
 			std::stringstream list( argv[ ++i ] );

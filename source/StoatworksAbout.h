@@ -20,7 +20,7 @@ namespace stoatworks::about
     inline constexpr auto guide = "https://stoatworks-labs.com/software/flyback/guide/";
     inline constexpr auto page = "https://stoatworks-labs.com/software/flyback/";
     inline constexpr auto repo = "https://github.com/stoatworks-labs/flyback";
-    inline constexpr auto versionFallback = "v0.2.0";
+    inline constexpr auto versionFallback = "v0.2.1";
 
     inline constexpr auto org = "Stoatworks Labs";
     inline constexpr auto home = "https://stoatworks-labs.com";
