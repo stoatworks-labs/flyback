@@ -37,17 +37,52 @@ the light's accounting.
   message on stderr (SIGPIPE is ignored, so never a silent 141).
 
 ## Verify
-- Everything: `tools/verify.sh` (a few minutes: reserved words, glslc, the SDK pin, the earshot snapshot, a FRESH universal build, lipo, plugMain, plists, ad-hoc codesign, `oxbow probe` and `selftest` on both bundles, the CoreAudio trap on the mode-off path, every check, every pixel check again at 320x180, the singing GL checks on Apple's software renderer, the negative controls at both, `--offline`, the pipe's exit codes (singing too), the sweep, the bench at 720p and 1080p)
+- Everything: `tools/verify.sh` (a few minutes, 78 steps: reserved words, glslc, the SDK pin, the earshot snapshot, a FRESH universal build, lipo, plugMain, plists, ad-hoc codesign, `oxbow probe` and `selftest` on both bundles, the CoreAudio trap on the mode-off path, every check, every pixel check again at 320x180, the singing GL checks on Apple's software renderer, the negative controls at both, `--offline`, the pipe's exit codes (singing too), the repeated draws, the sweep, the bench at 720p and 1080p, the Arena presets)
+- **From a worktree, verify.sh needs `OXBOW=<path to an oxbow binary>`** when no oxbow checkout beside the repo has a `build/`: the bundle step only skips, but the CoreAudio trap needs a host and FAILS without one
 - Physics, no GPU: `--laplace`, `--dimension`, `--ladder`, `--tesla`, `--vdg`, `--kirchhoff`
 - Pixels, at their development rasters: `--light` (640x360 + 1920x1080), `--exposure` (480x270 + 1280x720), `--determinism` (480x270), `--over` (640x360), `--onset`, `--state` (320x180). Any of them with `--size WxH` runs at that raster instead; verify.sh adds `--size 320x180`, CI's raster
+- The host's habits (Arena 7.29), GL: `--state` (a dirtied host: every binding, blend function, equation and colour, pack/unpack alignment, ten texture units with unit 3 active, all handed back), `--repeats` (three draws an instant = the film drawn once, byte for byte: each machine, the worker, audio, the effect), `--clock` (a ms clock, and a seconds one, voted on; the switch frame re-anchors), `--alpha` (the Over on a premultiplied keyed clip: clip through, light over transparency = light over black, the apparatus solid). verify.sh runs `repeats clock alpha` at 320x180 too
+- `--construct` (no GL, so in `--offline`): the process's first constructor under 1 ms and no log folder; the first log line makes it, through a path with a quote in it too. It spawns `hvtest --construct-probe DIR` (internal) for a fresh process
+- `--repeat N` (1-16, any mode) draws every instant N times at one SetTime. verify.sh's "Repeated draws" step films all five machines, the effect piped over a moving clip (machines 1, 2) and the coil singing, once and `--repeat 3`, and `cmp`s them
 - Registration: `--defaults` (preset 1 = the constructor), `--names` (16 bytes, unique)
 - The singing coil: `--sing`, `--sing-clock`, `--sing-memory`, `--device` (no GL); `--sing-picture`, `--off` (the mode off changes nothing and reaches no earshot), `--lamp`, `--resize-sing` (GL). `HVTEST_RENDERER=software` runs any GL check on Apple's software renderer
 - The music the law was chosen on: `--demo-music "/Applications/Resolume Arena/media/AV"` (a report, not a check)
 - The CoreAudio trap: `build/libcatrap.dylib` (tools/catrap) under `DYLD_INSERT_LIBRARIES` with `CATRAP_LOG=file`; `hvtest --trap-probe` is its negative control and refuses to run without it
-- The checks can fail: `--negative` (31 wrong models; takes `--size`, and `--only a,b`); `tools/mutate.sh [prefix]` (18 one-character mutants, 3 of them in shipped GLSL, under 3 minutes, not in verify.sh)
+- The checks can fail: `--negative` (35 wrong models, one each for repeats, clock, construct and alpha among them; takes `--size`, and `--only a,b`); `tools/mutate.sh [prefix]` (18 one-character mutants, 3 of them in shipped GLSL, under 3 minutes, not in verify.sh)
 - No GL context (CI): `./build/hvtest --offline` -- the checks main()'s one table marks as needing no GL, with their negative controls; it says loudly that the pixel checks did not run. Shaders without a driver: `tools/glslc.sh` (verify.sh and CI both call it)
 - No dead controls: `python3 tools/sweep.py` (each control swept on the machine it belongs to)
 - Cost: `./build/hvtest --bench [--machine N] [--set ...]`
+- The Arena presets are current: verify.sh's "Arena presets" step runs
+  `tools/arena_presets_table.py --check` and the kit's `arena_presets.py build . --check`
+  (kit path overridable with `ARENA_PRESETS_KIT`; skipped loudly without the backend checkout)
+
+## Arena presets
+- SW Flyback (source, `presets/arena/Sources/SW Flyback/`) has seven: the five Preset rows
+  (Tesla Coil, Jacob's Ladder, Van de Graaff, Plasma Globe, Lichtenberg) plus Arena-only Coil
+  on Black and Strike Point. SW Flyback Over (effect, `presets/arena/Video Effects/SW Flyback Over/`)
+  has six: the five rows plus Flash Lit Highlights. One ledger, keyed `HV01`
+  (`arena_presets_embed(flyback_core … HV01)`).
+- **Never edit `presets/arena.json` by hand.** `tools/arena_presets_table.py` writes it from
+  `source/Presets.h` plus `presets/arena-extra.json` (the Arena-only extras), choices by option
+  NAME looked up in `presets/arena-schema.json`. Change a row in Presets.h or an extra, then run
+  it, then `python3 ~/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py build <worktree>`
+  for `presets/arena/**.xml`. Commit both: the build only embeds the XML.
+- **Preset is an override**, so each row sets Preset to the row AND writes the row's 26 values
+  to the sliders: switching to Custom afterwards keeps the look. Rows `leave` Show Apparatus and
+  Background (and on the Over Detect On, Ground Threshold, Illumination), exactly as the
+  plugin's own Preset does. The extras set Preset to Custom, or their sliders would be ignored.
+- `keep` (both): Seed, Detail, Target X/Y, Finger X/Y, Position X/Y, Scale, Rotation, Audio,
+  Audio Fires, Audio Drive, Pitch Source, Octave, Gate, Mix; plus the Over group on the source
+  (it does nothing there) and Opacity on the effect. Fire, Rescan Inputs and the About block
+  are never carried.
+- Strike Point sets Target to Point and keeps Target X/Y where the operator put them.
+- Names are file names: the table script drops commas and full stops, and a decimal point
+  becomes a hyphen. "Jacob's Ladder" keeps its apostrophe.
+- `presets/arena-schema.json` is `arena_presets.py harvest` against a running Arena; redo it when
+  a control changes. `check` and `shots` need Arena restarted on the new build.
+- `source/ArenaPresets.{h,cpp}` and `cmake/ArenaPresets.cmake` are vendored by the kit's
+  `sync.sh`; edit the master. The constructor calls `installBundled`, which writes only inside
+  Arena/Avenue, once per process.
 
 ## Notes
 - **The potential is solved, not summed.** `engine/Lattice` is PCG with a
@@ -73,6 +108,27 @@ the light's accounting.
   `--determinism`'s worker half and `--bench`.
 - Over: the clip is thresholded onto a 160-wide mask and read back through a
   PBO pair, a frame late; bright cells become ground.
+- **Repeat draws:** Resolume draws every instant 2+ times at one SetTime. A draw
+  whose host time moved less than `kRepeatSeconds` (0.0005) redraws the last
+  picture (`Renderer::Redisplay`, no decay, no new light) and returns BEFORE
+  `UpdateClock`, the unit vote, the engine, the analyser and the Over's
+  readback. More than `kMaxRepeats` (8) in a row is a stopped clock. At another
+  raster `Redisplay` renders afresh, with no trail.
+- **A clock-source change uses `Engine::Rebase()`**: the frame the unit is
+  settled re-anchors the machines, never steps from wall time to host time
+  (that replayed the gap as a burst of bangs).
+- **`HostGLState` (`GLState.h`)** wraps InitGL, DeInitGL and ProcessOpenGL:
+  saves the host's state on entry and restores it on exit (program, ten
+  texture units, array and pack buffers, blend colour, pack alignment and the
+  rest). `--state` dirties all of it first.
+- **`diag::init` touches no disk** (the constructor calls it): the folder
+  (mkdir(2), never a shell), the file and the build line wait for the first
+  line logged, InitGL's.
+- **The apparatus has its own coverage alpha** in the display pass; light
+  adds none. Opaque output is unchanged.
+- **Swapping old and new sources for a comparison: delete the `.o` files**,
+  don't touch them. A stale `main.cpp.o` built against the other `Flyback.h`
+  made `--list` and `--defaults` abort silently at exit.
 - All ranged host parameters are 0..1, converted in `Controls.cpp`;
   `GetParameterDisplay` resolves on demand and never calls the base class.
 - GLSL reserved words (`patch sample input output filter common active half layout flat`) must not be identifiers -- `half` was used once here; `verify.sh` greps.
@@ -83,8 +139,8 @@ the light's accounting.
   own MODULE target.
 - Universal build: check with `lipo`, never the log.
 - Public at https://github.com/stoatworks-labs/flyback, released v0.1.0
-  (2026-09-24) and v0.2.0 (2026-11-19, the singing coil), registered on the
-  website. CI and release workflows run on GitHub (the repo is public).
+  (2026-09-24) and v0.2.0 (2026-11-19, the singing coil), v0.2.1 next (the
+  Arena presets and the host fixes), registered on the website. CI and release workflows run on GitHub (the repo is public).
 - **The singing coil** (`Singing.*`, AGENTS.md): Pitch Source, Rescan Inputs,
   Octave, Gate are ids 54-57, AFTER About. Never renumber. With Pitch Source
   Off nothing may reach earshot or CoreAudio (`--off`, and verify.sh's trap):
@@ -97,6 +153,9 @@ the light's accounting.
 ## Not done yet
 - No OFX port. The README's bench table predates the worker thread. What
   Resolume has shown on each platform is the README's Status.
+- v0.2.1: on macOS Resolume has only checked the presets (Arena 7.29, all
+  thirteen listed and recalled exactly through REST, `arena_presets.py check`;
+  drawn as stills, not checked moving). v0.2.1 on Windows: WINDOWS_PENDING.
 - The singing coil has never heard a real input in a check (scripted devices
   and synthetic tones only), and Windows is built by CI only.
 - `StoatworksAbout.h` and `ATTRIBUTIONS.md` are generated by the backend
@@ -126,6 +185,7 @@ the light's accounting.
 
 `source/Diag.{h,cpp}` -- log file only, no crash handler. It records which of
 the seven shaders failed to compile, the GL version and renderer, and the host
-clock's unit once voted on.
+clock's unit once voted on. The folder and file are made on the first line
+logged (InitGL's), never by the constructor.
 
     ~/Library/Logs/flyback/flyback.YYYY-MM-DD.log

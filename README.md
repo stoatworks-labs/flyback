@@ -1,9 +1,12 @@
 # flyback
 
 > **AI-assisted project.** This codebase was created with [Claude](https://claude.com/claude-code)
-> (Anthropic), directed and reviewed by a human author. It loads, registers and renders in
+> (Anthropic), directed and reviewed by a human author. v0.2.0 loads, registers and renders in
 > Resolume Arena on macOS (one short session) and on Windows (on software rendering), and
 > Resolume's audio reaches it on the Mac. The singing coil has never heard a real input there.
+> On macOS, Resolume has only checked v0.2.1's presets: in Arena 7.29 all thirteen are listed
+> and each recalls exactly through Arena's REST API, and each was drawn there as a still, never
+> watched moving. v0.2.1 on Windows: WINDOWS_PENDING.
 > Everything else is measured by an offline harness that drives the real plugin class in a
 > headless GL context, or the engine on its own where a claim doesn't need a GPU, and every
 > check is also run against a wrong model to make sure it can tell. The numbers, and the list
@@ -185,6 +188,44 @@ pick its preset. The host panel shows the physical value: kV, MΩ, η, ms, BPS, 
 spark off a polished sphere, a neon-xenon globe, a Lichtenberg figure, the
 coil, and the coil over a test clip through `SW Flyback Over`.</sub>
 
+## Presets in Resolume's preset menu
+
+From v0.2.1, Resolume's own preset menu (the dropdown at the top of the
+panel) has seven for SW Flyback and six for SW Flyback Over. Five of each are
+the Preset control's rows; the rest are Arena-only:
+
+- **Tesla Coil, Jacob's Ladder, Van de Graaff, Plasma Globe, Lichtenberg**
+  (both plugins): Preset set to that machine, exactly as if you'd picked it
+  on the Preset control. Each also writes the row's 26 values to the sliders,
+  so switching Preset to Custom afterwards keeps the look, and the sliders
+  are where you tune from.
+- **Coil on Black** (SW Flyback): the Tesla coil with no apparatus, on pure
+  black. Only the lightning, for an Add or Screen layer.
+- **Strike Point** (SW Flyback): the Tesla coil at 30 bangs a second with
+  Target on Point, so it strikes wherever Target X/Y is. It leaves Target X/Y
+  where you put them.
+- **Flash Lit Highlights** (SW Flyback Over): the coil with twice the reach,
+  at 30 bangs a second, the apparatus hidden. The clip's brightest parts
+  (Luma, past 0.45) are ground, and each strike lights the clip at ×24, so the
+  strikes find the highlights and flash them.
+
+The three Arena-only presets set Preset to Custom, so their sliders are the
+truth.
+
+There's nothing to install: the first time Arena or Avenue loads the plugins,
+they write these into `Documents/Resolume Arena/Presets/Sources/SW Flyback/` and
+`Documents/Resolume Arena/Presets/Video Effects/SW Flyback Over/` (Avenue's own
+folders in Avenue) before Resolume reads them. Loaded anywhere but Resolume,
+they write nothing. No preset touches Seed, Detail, Target X/Y, Finger X/Y,
+the Layout group, the Audio group, Pitch Source, Octave, Gate, Mix or, on the
+Over, Arena's Opacity: those are your framing, your routing and how you're
+mixing it. The five machine presets also leave Show Apparatus and Background
+alone, and on the Over Detect On, Ground Threshold and Illumination, exactly
+as the plugin's own Preset does. Flyback only replaces a preset it wrote and
+you haven't changed: edit one and yours stays, delete one and it stays gone.
+Delete the `SW Flyback` or `SW Flyback Over` folder to get them back, or set
+`STOATWORKS_ARENA_PRESETS=off` to stop it writing anything.
+
 ## The singing coil
 
 A musical Tesla coil's interrupter fires once per period of the note, so the
@@ -220,7 +261,29 @@ it has never heard a real input there (see Status).
 
 ## Status
 
-**v0.2.0, 2026-11-19 (the singing coil; v0.1.0 was 2026-09-24), and still early days.**
+**v0.2.1, and still early days.** v0.2.0 (the singing coil) came out on
+2026-11-19, and v0.1.0 on 2026-09-24. v0.2.1 adds the presets above, and:
+
+- Preview, output and thumbnails now agree. Resolume draws each frame more
+  than once, and every draw stepped the machine, faded the trail and ran the
+  audio again, so sparks, trails and audio ran fast or dropped out.
+- No more burst of sparks a moment after the plugins load. The frame where
+  the plugin switched to Resolume's clock replayed the gap between the two
+  clocks as a burst of bangs; it now re-anchors there.
+- The plugins load faster: creating one no longer runs a shell command (9–13
+  ms) or touches the disk, and the log works whatever your home folder's name
+  contains.
+- Flyback hands Resolume's graphics state back exactly as it found it, so it
+  no longer disturbs other effects' drawing.
+- In SW Flyback Over, Show Apparatus is solid over keyed or transparent clips.
+  Before, the apparatus disappeared there.
+
+**macOS, v0.2.1 in Resolume Arena 7.29**: Resolume has only checked the
+presets. Both plugins loaded, and every one of the thirteen presets is listed
+under SW Flyback or SW Flyback Over and recalls exactly the values
+`presets/arena.json` asks for, read back through Arena's REST API. Each was
+drawn there as a still; none was watched moving, so the fixes above are
+proven by the harness, not in Resolume.
 
 **macOS, in Resolume Arena 7.29.0** (this Mac, M4 Max, 2026-11-19): a local
 universal build of v0.2.0, beside the signed v0.1.0 release in the same
@@ -269,7 +332,7 @@ keeps retrying, the lamp lights in the corner, Rescan Inputs, Octave and Gate
 move without harm, and back on Off the lamp goes and the picture is the coil
 again, with Arena the same process from start to end. v0.1.0 (2026-09-24)
 passed the same gate's checks. Software rendering says nothing about a GPU or
-about speed.
+about speed. v0.2.1 on Windows: WINDOWS_PENDING.
 
 There's a [user guide](docs/USER-GUIDE.md) and a
 [browser demo](https://flyback-demo.stoatworks-labs.com/), but no OpenFX port.
@@ -291,11 +354,16 @@ What's measured, on this Mac:
 | determinism | 90 frames bit-identical twice with one seed, different with another (coil, ladder, globe) |
 | Over | a bright disc in a black clip takes **600 of 600** strikes (chance is 1.8%). A black clip sends all 152 to the coil's grounds |
 | audio | the first hit after a fresh instance, and after the clock jumps back, fires |
-| GL state | viewport, vertex array, program, units, framebuffer, blend, scissor, clear colour and buffers, as the host left them |
+| GL state | from v0.2.1, true: a host state far from the default (its own program, vertex array, array and pack buffers, textures on ten units with unit 3 active, blend function, equation and colour, scissor, clear colour, pack and unpack alignment) is handed back unchanged after three frames, source and effect. Run on v0.2.0's code it finds 35 wrong (source) and 38 (effect); v0.2.0's own check handed over the defaults and expected the defaults back, so "reset" passed for "restored" |
+| repeat draws | from v0.2.1: each instant drawn three times at one host time, as Resolume does for its preview, output and thumbnails, is the film drawn once, byte for byte: each machine, the worker thread, audio and the effect (`--repeats`, 90 instants; v0.2.0 differed in 89), and verify.sh's films of all five machines, the effect over a moving clip and the coil singing (v0.2.0: up to 119 of 120 frames) |
+| clock | from v0.2.1: a host clock in milliseconds, and one in seconds, voted on against the wall clock; the frame that switches to it re-anchors, and no frame has more bangs than its step holds (at most 2, measured). v0.2.0 fired 30 (ms) and 27 (s) in the switch frame, where 3 fit |
+| constructor | from v0.2.1: the process's first constructor takes about 25 µs (budget 1 ms) and makes no log folder; the first log line makes it, through a path with a quote in it too. v0.2.0's took 9–13 ms, and through that path logged nothing |
+| keyed clip | from v0.2.1, in the Over: a premultiplied keyed clip passes through, light over transparency is light over black, and the apparatus is solid. v0.2.0 left all 1223 of its pixels fully transparent |
+| Arena presets | from v0.2.1: `presets/arena.json` is what `source/Presets.h` and `presets/arena-extra.json` say, and the preset XML compiled in is what the JSON says |
 | 320×180 | every pixel check (light, exposure, determinism, Over, onset, GL state) and its negative controls pass again at CI's raster |
 | singing coil | bangs counted against the integral of the detected pitch's rate, **within one** at 55 Hz to 1318.51 Hz and octaves −4 to +2 (e.g. 1290 bangs where 440 Hz integrates to 1290.667). Pitch within **0.022 cents** on tones. A 200→400 Hz glide: every interval between bangs is one cycle to 7.7e-14. Exact counts at 24, 30, 60 and 144 fps and at irregular steps, and bang times to 4.4e-11 s at a clock of 499,000 s. Sung streamers equal the BPS coil's at the same rate. In the picture, every frame holds a whole number of bangs' light, within `--light`'s bound |
 | singing off | `--off`: the engine's frame bit-identical with every new control moved, and no audio engine, listing, select, feed or update. Against origin/main's harness, **36 of 36** renders byte-identical (every machine and preset, beat-driven, a cue sheet switching machines, the effect). **0** CoreAudio calls in 13 mode-off processes under an interposing trap, which does catch a call when one is made |
-| negative controls | **31** wrong models, **all 31** detected, at the development rasters and at 320×180 |
+| negative controls | **35** wrong models, **all 35** detected, at the development rasters and at 320×180 |
 | mutation | **18** one-character mutants of the engine, the pitch input and the GLSL (3 in the GLSL), **all 18** caught |
 | dead controls | **51** parameters, all live where they apply |
 
@@ -325,7 +393,9 @@ What **isn't** verified yet:
 - **One short session in a host on macOS.** Arena 7.29.0's clock arrives in
   milliseconds and its audio reaches Audio Fires, but what its 64 bins hold for
   a known tone is still unmeasured, Audio Drive wasn't tried there, and nothing
-  was timed in a host.
+  was timed in a host. v0.2.1 has only had its presets checked there: the
+  repeat-draw, clock, GL-state and keyed-clip fixes haven't been watched in
+  Resolume.
 - **The engine runs on a worker thread, one frame late.** Each frame draws
   the engine step started the frame before, so the picture is one frame
   behind the clock, and the very first frame shows the apparatus with no
@@ -409,6 +479,12 @@ The offline harness renders the real plugin class headlessly:
     ./build/hvtest --determinism    same seed, same frames
     ./build/hvtest --over           strikes go into the picture
     ./build/hvtest --onset          the first hit fires
+    ./build/hvtest --state          the host's GL state handed back, every binding
+    ./build/hvtest --repeats        three draws an instant are the one draw, byte for byte
+    ./build/hvtest --clock          a millisecond clock joined without a burst
+    ./build/hvtest --construct      the first constructor takes microseconds, no disk
+    ./build/hvtest --alpha          the Over on a keyed clip: the apparatus solid
+    ./build/hvtest --film 120 --repeat 3 > f.raw   any render drawn three times an instant
     ./build/hvtest --sing           the singing coil: bangs at the note, the fold, the Gate, rests
     ./build/hvtest --off            Pitch Source Off changes nothing and reaches no audio API
     ./build/hvtest --out /tmp/s.png --tone 220 --set "Pitch Source=System default" --frames 120
@@ -420,6 +496,18 @@ The offline harness renders the real plugin class headlessly:
     tools/mutate.sh                 one-character mutants must be caught
     tools/glslc.sh                  every shader through glslc (verify.sh and CI)
     tools/verify.sh                 all of it, from a fresh universal build
+
+From a git worktree, `tools/verify.sh` needs `OXBOW=/path/to/oxbow` when the
+oxbow checkout beside this one has no build: the CoreAudio trap needs a host
+and fails without one.
+
+The presets in Resolume's menu come from the plugin's own table:
+`tools/arena_presets_table.py` writes `presets/arena.json` from
+`source/Presets.h`, plus the Arena-only presets in `presets/arena-extra.json`.
+`arena_presets.py build .`, from the fleet's preset kit
+(stoatworks-backend/resolume-presets), turns that into the XML under
+`presets/arena/`, which is committed and compiled into the plugins, and
+`tools/verify.sh` checks both steps are current.
 
 Filming uses the fleet's frame format and cue sheets:
 

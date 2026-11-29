@@ -15,7 +15,7 @@ breaks and how much energy the spark carries.
 one striking the grounded base. Rendered by the plugin's offline harness rather than captured
 from Resolume.*
 
-> **Before you rely on this:** it's released at **v0.2.0**, and it's still early days. The
+> **Before you rely on this:** this is **v0.2.1**, and it's still early days. The
 > physics is measured rather than asserted, by a harness that drives the real plugin class in a
 > headless GL context, and the engine on its own where a claim doesn't need a GPU. The potential
 > solver holds to the coaxial closed form at every site, worst 0.039 against a bound derived from
@@ -25,20 +25,22 @@ from Resolume.*
 > The Tesla coil fires 7200 bangs in a minute at 120 BPS. Every Van de Graaff spark comes
 > C·V_b/I = 0.3519 s after the last, to 1.3e-11 s. Each frame's light equals the event's energy
 > times the efficiency to 1.9e-5, inside a derived bound of 4.1e-5. Over a clip of a bright disc
-> on black, 600 of 600 strikes go into the disc. Thirty-one models that are wrong on purpose are
+> on black, 600 of 600 strikes go into the disc. Thirty-five models that are wrong on purpose are
 > all detected, eighteen one-character mutants of the shipped code are all caught, and all 51
 > parameters swept are live where they apply.
 > On macOS, v0.2.0 has had one short session in Resolume Arena 7.29.0: both plugins register with
 > every control, and with the coil at rest the picture is v0.1.0's pixel for pixel. Resolume's audio
 > reaches it there, too: with one of Resolume's demo beats playing, **Audio Fires** fired the coil
 > on the beat. The singing coil wasn't switched on there, because every choice above Off opens a
-> real input.
+> real input. v0.2.1 has only had its presets checked in Resolume: in Arena 7.29 on macOS all
+> thirteen are listed and each recalls exactly through Arena's REST API, and each was drawn there
+> as a still, never watched moving.
 > On Windows, v0.2.0 loads, registers and renders in Resolume Arena 7.27.1, with every control
 > matching what the plugins declare, and 38 of the source's and 39 of the effect's controls shown
 > moving the picture. That was on software rendering, so it says nothing about a GPU. A few
 > controls act through discharges that come and go between the test's single frames and couldn't
 > be shown there. With no sound device on that machine, switching the singing coil on only lit the
-> lamp, and nothing broke.
+> lamp, and nothing broke. v0.2.1 on Windows: WINDOWS_PENDING.
 > Try it on a spare layer before you put it in a show.
 >
 > This codebase was created with AI assistance, directed and reviewed by a human author.
@@ -149,7 +151,8 @@ BPS at off, Fire is the only way the Tesla coil bangs at all.
 - **Lichtenberg:** a figure grown from a point, on a ZVS supply.
 
 **A preset lays its values over the controls.** Resolume doesn't take values back from a plugin,
-so the plugin can't move your sliders to a preset's positions. While Preset is on anything but
+so the plugin can't move your sliders to a preset's positions (Resolume's own preset menu can:
+see below). While Preset is on anything but
 Custom, the preset's values are laid over these controls as the plugin reads them, and **those
 sliders do nothing and don't show the truth**: Machine, Supply, Voltage, Source Impedance,
 Branching, Channel Memory, Reach, every control in the five machine groups except Target X/Y and
@@ -164,6 +167,41 @@ own gives you each machine looking like itself. Two things Machine doesn't chang
 and **Gas**: the presets put the plasma globe on the Flyback supply with Neon-Xenon gas and the
 Lichtenberg figure on ZVS, so set those too if you want the preset's look. The presets also differ
 slightly in Glow and Persistence.
+
+### In Resolume's preset menu
+
+From v0.2.1, Resolume's own preset menu (the dropdown at the top of the panel) has seven presets
+for SW Flyback and six for SW Flyback Over:
+
+- **Tesla Coil, Jacob's Ladder, Van de Graaff, Plasma Globe, Lichtenberg**, in both plugins. Each
+  sets **Preset** to that machine, exactly as picking it on the Preset control does, and **also
+  moves the sliders** to the row's values, so the panel shows what's in effect. While Preset still
+  names the machine, moving one of those sliders does nothing, as above. Switch Preset to Custom
+  and the look stays, with the sliders where the preset put them, ready to tune.
+- **Coil on Black** (SW Flyback): the Tesla coil with no apparatus, on pure black. Only the
+  lightning, for a layer blended with Add or Screen.
+- **Strike Point** (SW Flyback): the Tesla coil at 30 bangs a second with **Target** on Point, so
+  every strike goes for one spot. Target X/Y stay where you put them: drag them to the spot.
+- **Flash Lit Highlights** (SW Flyback Over): the coil with twice the reach, at 30 bangs a second,
+  and the apparatus hidden. The clip's brightest parts (Luma, Ground Threshold 0.45) are ground,
+  and **Illumination** is ×24, so the strikes find the clip's highlights and flash them.
+
+The three Arena-only presets set Preset to Custom, so every slider they set is in effect.
+
+There's nothing to install: the first time Arena or Avenue loads the plugins, they write these
+into `Documents/Resolume Arena/Presets/Sources/SW Flyback/` and
+`Documents/Resolume Arena/Presets/Video Effects/SW Flyback Over/` (Avenue's own folders in Avenue)
+before Resolume reads them. Loaded anywhere but Resolume, they write nothing.
+
+No preset in that menu touches Fire, Seed, Detail, Target X/Y, Finger X/Y, the Layout group, the
+Audio group, Pitch Source, Rescan Inputs, Octave, Gate, Mix or, on the Over, Resolume's own
+Opacity: those are your framing, your routing and how you're mixing it. The five machine presets
+also leave **Show Apparatus** and **Background** alone, and on the Over **Detect On**, **Ground
+Threshold** and **Illumination**, exactly as the Preset control does.
+
+Flyback only replaces a preset it wrote and you haven't changed: edit one and yours stays, delete
+one and it stays gone. Delete the `SW Flyback` or `SW Flyback Over` folder to get them back, or
+set the environment variable `STOATWORKS_ARENA_PRESETS=off` to stop it writing anything.
 
 ---
 
@@ -478,7 +516,9 @@ discharges are drawn the same way, and with **Finger** on, the plasma globe's fi
 brightest region of the clip rather than to Finger X/Y, where it adds nothing to the clip's own
 ground (see Finger X/Y). Over a black clip, every strike goes to the
 machine's own grounds instead. The discharge is laid over the clip as light, never pasted over it,
-and the output keeps the clip's alpha.
+and light adds no alpha: over a keyed or transparent part of the clip it's the light over black,
+and Resolume adds it to the layers beneath. The apparatus is solid. With **Show Apparatus** on,
+the machine covers what's behind it, over transparency too (before v0.2.1 it vanished there).
 
 The clip is read into a mask 160 cells wide, **a frame late**, so the effect never stalls the
 pipeline waiting for it. Its own controls are the **Over** group:
@@ -526,7 +566,12 @@ replayed: the machines re-anchor and carry on.
 
 For the first few frames after it loads, the plugin runs on its own steady clock while it works out
 whether the host counts time in seconds or milliseconds, then it switches to the host's. The log
-records which it found.
+records which it found. From v0.2.1 the switch replays nothing: the machines re-anchor on that
+frame, where before the gap between the two clocks came out as a burst of bangs.
+
+Resolume draws each frame more than once, for its preview, its output and its thumbnails, at the
+same time. From v0.2.1 only the first draw of an instant moves anything: the others show the same
+picture, so preview and output agree and the machines, trails and audio run at the clock's pace.
 
 The discharge engine runs on its own worker thread, one frame behind the picture. The very first
 frame shows the apparatus with no light on it.
@@ -563,7 +608,8 @@ I haven't timed anything inside Resolume, or on Windows.
 ## If it looks wrong
 
 **The sliders do nothing.** Preset is on something other than Custom, and a preset overrides most
-controls. Set it back to Custom.
+controls. Set it back to Custom. If you picked a machine from Resolume's preset menu, the sliders
+are already at its values, so the look doesn't change when you do.
 
 **A machine's controls do nothing.** Each machine group only acts on its own machine. The Van de
 Graaff's controls do nothing to the Tesla coil.
@@ -610,7 +656,9 @@ Windows  %LOCALAPPDATA%\flyback\logs\flyback.YYYY-MM-DD.log
 ```
 
 It records the GL version and renderer at load, which of the seven shaders failed if one did, and
-the host clock's unit once it's worked it out.
+the host clock's unit once it's worked it out. From v0.2.1 the folder and the file are made with
+the first line logged, when the plugin first sets up its graphics, not when Resolume creates it,
+and on macOS an apostrophe in your home folder's name no longer stops the log being written.
 
 ---
 
@@ -665,20 +713,28 @@ lengths against BPS; the Van de Graaff's spark interval, polished and in corona;
 current out at every node of every tree; the light in every frame against the event's energy, at
 two rasters; one frame per spark at a full shutter; bit-identical frames from the same seed; strikes
 going into the picture in the Over effect; the first audio hit firing; and the GL state handed back
-to the host. Every check also runs against a model that's wrong on purpose and has to fail it, and
-a sweep fails if any control does nothing.
+to the host. From v0.2.1 also: every instant drawn three times, as Resolume does, gives the same
+pictures as drawn once; the switch to a millisecond clock replays no burst; the first plugin
+created takes microseconds and touches no disk; and in the Over the apparatus is solid over a keyed
+clip. Every check also runs against a model that's wrong on purpose and has to fail it, and a sweep
+fails if any control does nothing.
 
 **Assumed, or not verified:**
 
 - **Only briefly in Resolume on macOS.** Arena's clock arrives in milliseconds and its audio
   reaches Audio Fires, but how the panel presents, whether the X/Y pairs show as position pads,
-  what the FFT bins hold for a known tone, and Audio Drive, are untested in a host.
+  what the FFT bins hold for a known tone, and Audio Drive, are untested in a host. For v0.2.1,
+  Resolume has only checked the presets: all thirteen listed and recalled exactly in Arena 7.29,
+  and drawn as stills. None was watched moving, and the v0.2.1 fixes are proven by the harness,
+  not in Resolume. v0.2.1 on Windows: WINDOWS_PENDING.
 - **Some constants are models, not measurements**: the low-current arc constants that set the
   ladder's height, the streamer propagation field, the glass's coupling in the globe, a toroid
   treated as a sphere, and the line weights behind each gas's colour.
 - **The Lichtenberg figure grows over three seconds and stays lit.** That's for show.
 - **No racing sparks down the Tesla coil's secondary**, and no corona on the coil.
-- **Presets override**, so while one is selected most sliders are inert (see Presets).
+- **Presets override**, so while one is selected most sliders are inert (see Presets). The
+  machine presets in Resolume's own menu move the sliders too, but the sliders stay inert until
+  Preset is back on Custom.
 - **The singing coil has only heard synthetic tones and Resolume's demo clips**, fed to it by the
   harness, never a real input in a host, on macOS or Windows. Picking a device takes two steps,
   high notes are folded rather than dimmed, there's no Clarity control, the Singing group sits
