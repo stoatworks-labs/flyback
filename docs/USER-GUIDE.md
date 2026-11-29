@@ -40,7 +40,7 @@ from Resolume.*
 > moving the picture. That was on software rendering, so it says nothing about a GPU. A few
 > controls act through discharges that come and go between the test's single frames and couldn't
 > be shown there. With no sound device on that machine, switching the singing coil on only lit the
-> lamp, and nothing broke. v0.2.1 on Windows: WINDOWS_PENDING.
+> lamp, and nothing broke. v0.2.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both DLLs and listed and recalled all 13 presets exactly, and 14 of the gate's 15 checks passed. The one failure is real but not new: on the Tesla coil, Reach does nothing above its default, because the voltage caps each streamer's length first (the same on the Mac and in v0.2.0; lowering Reach works, and it works throughout on the globe and the Lichtenberg figure).
 > Try it on a spare layer before you put it in a show.
 >
 > This codebase was created with AI assistance, directed and reviewed by a human author.
@@ -726,7 +726,7 @@ fails if any control does nothing.
   what the FFT bins hold for a known tone, and Audio Drive, are untested in a host. For v0.2.1,
   Resolume has only checked the presets: all thirteen listed and recalled exactly in Arena 7.29,
   and drawn as stills. None was watched moving, and the v0.2.1 fixes are proven by the harness,
-  not in Resolume. v0.2.1 on Windows: WINDOWS_PENDING.
+  not in Resolume. v0.2.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both DLLs and listed and recalled all 13 presets exactly, and 14 of the gate's 15 checks passed. The one failure is real but not new: on the Tesla coil, Reach does nothing above its default, because the voltage caps each streamer's length first (the same on the Mac and in v0.2.0; lowering Reach works, and it works throughout on the globe and the Lichtenberg figure).
 - **Some constants are models, not measurements**: the low-current arc constants that set the
   ladder's height, the streamer propagation field, the glass's coupling in the globe, a toroid
   treated as a sphere, and the line weights behind each gas's colour.

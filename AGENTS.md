@@ -15,7 +15,7 @@ tag-driven `release.yml` run on GitHub; the repo is public, so Actions cost
 nothing. `deploy.yml` redeploys the browser demo on push to main. **v0.2.1**
 adds Arena-native presets (thirteen, below) and the fixes under "Resolume's
 habits, found for v0.2.1" in the traps. On macOS Resolume has only checked its
-presets; v0.2.1 on Windows: WINDOWS_PENDING.
+presets; v0.2.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both DLLs and listed and recalled all 13 presets exactly, and 14 of the gate's 15 checks passed. The one failure is real but not new: on the Tesla coil, Reach does nothing above its default, because the voltage caps each streamer's length first (the same on the Mac and in v0.2.0; lowering Reach works, and it works throughout on the globe and the Lichtenberg figure).
 
 ## The one idea
 
@@ -457,7 +457,7 @@ Assumed, or not yet done:
 - **Windows is built by CI only** (MSVC, `ci.yml` and `release.yml`), and run
   only in Arena on win-lab's software renderer (the README's Status). RGBA32F
   additive blending is standard on DX11-class hardware but untested on one.
-  v0.2.1 on Windows: WINDOWS_PENDING.
+  v0.2.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both DLLs and listed and recalled all 13 presets exactly, and 14 of the gate's 15 checks passed. The one failure is real but not new: on the Tesla coil, Reach does nothing above its default, because the voltage caps each streamer's length first (the same on the Mac and in v0.2.0; lowering Reach works, and it works throughout on the globe and the Lichtenberg figure).
 - **The GPU-less CI runner** cannot create an accelerated GL context, so
   `ci.yml` runs `hvtest --list`, `hvtest --offline` (the physics and
   registration checks and their negative controls, no GL context) and

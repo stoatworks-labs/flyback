@@ -6,7 +6,7 @@
 > Resolume's audio reaches it on the Mac. The singing coil has never heard a real input there.
 > On macOS, Resolume has only checked v0.2.1's presets: in Arena 7.29 all thirteen are listed
 > and each recalls exactly through Arena's REST API, and each was drawn there as a still, never
-> watched moving. v0.2.1 on Windows: WINDOWS_PENDING.
+> watched moving. v0.2.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both DLLs and listed and recalled all 13 presets exactly, and 14 of the gate's 15 checks passed. The one failure is real but not new: on the Tesla coil, Reach does nothing above its default, because the voltage caps each streamer's length first (the same on the Mac and in v0.2.0; lowering Reach works, and it works throughout on the globe and the Lichtenberg figure).
 > Everything else is measured by an offline harness that drives the real plugin class in a
 > headless GL context, or the engine on its own where a claim doesn't need a GPU, and every
 > check is also run against a wrong model to make sure it can tell. The numbers, and the list
@@ -332,7 +332,7 @@ keeps retrying, the lamp lights in the corner, Rescan Inputs, Octave and Gate
 move without harm, and back on Off the lamp goes and the picture is the coil
 again, with Arena the same process from start to end. v0.1.0 (2026-09-24)
 passed the same gate's checks. Software rendering says nothing about a GPU or
-about speed. v0.2.1 on Windows: WINDOWS_PENDING.
+about speed. v0.2.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both DLLs and listed and recalled all 13 presets exactly, and 14 of the gate's 15 checks passed. The one failure is real but not new: on the Tesla coil, Reach does nothing above its default, because the voltage caps each streamer's length first (the same on the Mac and in v0.2.0; lowering Reach works, and it works throughout on the globe and the Lichtenberg figure).
 
 There's a [user guide](docs/USER-GUIDE.md) and a
 [browser demo](https://flyback-demo.stoatworks-labs.com/), but no OpenFX port.
